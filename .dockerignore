@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+out
+test
+.git
+.env
+*.env
+local_docs
+.claude

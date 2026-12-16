@@ -1,0 +1,39 @@
+{
+  "name": "@odatano/nightsync",
+  "version": "0.1.0",
+  "description": "Fills a cardano-db-sync shaped Postgres from Ogmios with only the rows a Midnight node reads",
+  "license": "Apache-2.0",
+  "author": "Max Weber <max@maxalexweber.de>",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:unit": "vitest run",
+    "start": "node dist/main.js",
+    "release:check": "npm run typecheck && npm run test:unit && npm run build"
+  },
+  "dependencies": {
+    "@cardano-ogmios/client": "^7.0.0",
+    "@harmoniclabs/cbor": "^2.1.0",
+    "@harmoniclabs/crypto": "^0.3.2",
+    "@mithril-dev/mithril-client-wasm": "^0.11.1",
+    "pg": "^8.23.1",
+    "scale-ts": "^1.6.1",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.13",
+    "@types/pg": "^8.15.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.3",
+    "vitest": "4.1.10"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ODATANO/NIGHTSYNC.git"
+  }
+}

@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0
+
+First release. NIGHTSYNC fills a Postgres database in the cardano-db-sync schema with the rows a Midnight node reads, from Ogmios.
+
+- `bootstrap <network>`: start point, nonces, `maxTxSize` and a nonce state from `networks/<network>.json`, stake per pool from Mithril after verifying its certificates. Files for mainnet, preprod and preview.
+- `network-file <network>`: prints that file with the newer epochs of a database and the node's nonce state 50 blocks below its newest block added.
+- `sync`: follows the chain through Ogmios. It writes blocks, transactions and outputs at watched addresses or with watched policies, assets, datums, metadata, epoch nonce, `maxTxSize` and stake per pool. Rollbacks up to 3000 blocks are followed. It exits when no block arrives for 10 minutes.
+- Epoch nonces computed from the blocks while catching up, checked against the node once per epoch at the tip. `maxTxSize` is carried over; sync stops when a governance proposal could change it.
+- `watch-list`: reads the addresses and policies the Midnight node watched over its history from a Midnight node RPC.
+- `start-query`: prints SQL for a db-sync database that finds the start point.
+- `import-epochs <file>`: loads older epochs from a db-sync export written by `sql/export-epochs.sql`.
+- `rebuild`: empties the chain tables and keeps the epoch data. The start point is saved in the database.
+- `health`: exits 0 while the newest block is at most `NIGHTSYNC_MAX_LAG_MINUTES` old (default 30); used as the image healthcheck in `docker/compose.example.yml`.
+- Docker image, example compose with a TLS database and the roles `nightsync` and `node`, `scripts/compare-dbsync.sh` for a row comparison with db-sync.

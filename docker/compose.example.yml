@@ -1,0 +1,44 @@
+# Example stack. In a deploy directory, put it next to copies of docker/initdb and sql,
+# a certs directory from docker/make-cert.sh and a .env with the variables below.
+services:
+  nightsync-db:
+    image: postgres:16.6
+    user: "999:999"
+    environment:
+      POSTGRES_DB: nightsync
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      NIGHTSYNC_DB_PASSWORD: ${NIGHTSYNC_DB_PASSWORD:?}
+      NODE_DB_PASSWORD: ${NODE_DB_PASSWORD:?}
+    command: ["-c", "ssl=on", "-c", "ssl_cert_file=/certs/server.crt", "-c", "ssl_key_file=/certs/server.key"]
+    volumes:
+      - ./certs:/certs:ro
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ./sql:/nightsync-sql:ro
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nightsync"]
+      interval: 10s
+    restart: unless-stopped
+
+  nightsync:
+    image: nightsync:local
+    init: true
+    depends_on:
+      nightsync-db:
+        condition: service_healthy
+    environment:
+      NIGHTSYNC_DATABASE_URL: postgres://nightsync:${NIGHTSYNC_DB_PASSWORD}@nightsync-db:5432/nightsync
+      NIGHTSYNC_OGMIOS_URL: ${NIGHTSYNC_OGMIOS_URL:?}
+      NIGHTSYNC_MIDNIGHT_RPC: ${NIGHTSYNC_MIDNIGHT_RPC:?}
+      NIGHTSYNC_START_SLOT: ${NIGHTSYNC_START_SLOT:-}
+      NIGHTSYNC_START_HASH: ${NIGHTSYNC_START_HASH:-}
+    # unhealthy while the newest block is more than 30 minutes old; the first catch-up gets an hour
+    healthcheck:
+      test: ["CMD", "node", "dist/main.js", "health"]
+      interval: 5m
+      start_period: 1h
+    restart: unless-stopped
+
+volumes:
+  pg-data:

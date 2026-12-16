@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+.env
+*.env
+!example.env
+*.local.*
+local_docs/
+.claude/
+out/

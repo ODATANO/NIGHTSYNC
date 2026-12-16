@@ -1,0 +1,125 @@
+{
+ "type": "praos",
+ "era": "conway",
+ "id": "d1e80afe5bdeb5b01bd07fe17ad5215d496fa6aa2b5a7e8b38cf1986963caa20",
+ "size": {
+  "bytes": 602
+ },
+ "height": 4741489,
+ "slot": 124911558,
+ "ancestor": "169006c76b4e2b11cc3167d48526a462f43c8122008c16cb961ab6ae0516efd7",
+ "issuer": {
+  "verificationKey": "61a91ccf39c3e689c724f32f3227944d4a8c9537e38e9e74e6305ee3c8652b5c",
+  "vrfVerificationKey": "2f6561b85f0ffad7a7416b81103259ad296d5b6f9da9e9119b7b1879c88234bd",
+  "operationalCertificate": {
+   "count": 1,
+   "sigma": "1c2939f0387b61db606da00d23fbf7563b56081a47fd790f5cf230ee03c5ef6c82e1e589135a41fc6c373150869376a6c0ab6d25e24a16189b44bbe80cf73006",
+   "kes": {
+    "period": 920,
+    "verificationKey": "391461a12110c462defa1e56f4269f89f54719273b335de67c788080009492f8"
+   }
+  },
+  "leaderValue": {
+   "output": "b227c82c65c4f038d1d1d78083417ea27cd0560a0e8a67378ec702b7f3fa636a2fcbec5965f1721b74c69700ca10b3bdf2e085113ff366e1153bc470662bbe8c",
+   "proof": "88ffb1a106946056ea63a7ec8d4b40f29d9beb6efab360fc20ceb79ce7328d654504563d4e5b76c3fdeb9209e226b53388281671e74a92e57f0c5298496412cb0c669b09471445d81e303db3e7c6af08"
+  }
+ },
+ "protocol": {
+  "version": {
+   "major": 11,
+   "minor": 2
+  }
+ },
+ "transactions": [
+  {
+   "id": "1b95f108e0566c2a2c1a14eb8b9167741260443852b5cc0ab5611cc8d63fa7f0",
+   "spends": "collaterals",
+   "inputs": [
+    {
+     "transaction": {
+      "id": "4615576e2744bb26725e4b7541fe1c76e4297cd1ee6600981a16a1edd1f51a8a"
+     },
+     "index": 0
+    }
+   ],
+   "outputs": [
+    {
+     "address": "addr_test1zpejwku7yelajfalc9x0v57eqng48zkcs6fxp2mr30mn7hqyt4ru43gx0nnfw3uvzyz3m6untg2jupmn5ht5xzs3h25qyussyg",
+     "value": {
+      "ada": {
+       "lovelace": 4000000
+      }
+     },
+     "datum": "d8799fd8799f581c01b0d10e653833ff7b39b771c9c45a9c27531406efbc701030875a00ff80ff"
+    },
+    {
+     "address": "addr_test1vqqmp5gwv5ur8lmm8xmhrjwyt2wzw5c5qmhmcuqsxzr45qqgatjw2",
+     "value": {
+      "ada": {
+       "lovelace": 1733309
+      }
+     }
+    }
+   ],
+   "collaterals": [
+    {
+     "transaction": {
+      "id": "f52047a043d5ab26e7e3bdad88bdcaad3b5b9025fd83a6fca1700179f5125eff"
+     },
+     "index": 0
+    }
+   ],
+   "collateralReturn": {
+    "address": "addr_test1vqqmp5gwv5ur8lmm8xmhrjwyt2wzw5c5qmhmcuqsxzr45qqgatjw2",
+    "value": {
+     "ada": {
+      "lovelace": 9996089460
+     }
+    }
+   },
+   "totalCollateral": {
+    "ada": {
+     "lovelace": 3910540
+    }
+   },
+   "requiredExtraSignatories": [
+    "01b0d10e653833ff7b39b771c9c45a9c27531406efbc701030875a00"
+   ],
+   "scriptIntegrityHash": "3b4e5fb644f7ed99d128779b9d652f77ef1837bf6dc5a60124da826d663a7ec9",
+   "fee": {
+    "ada": {
+     "lovelace": 266691
+    }
+   },
+   "validityInterval": {
+    "invalidBefore": 124910509,
+    "invalidAfter": 124912709
+   },
+   "signatories": [
+    {
+     "key": "42b1273cb8fe637b3422d8541fa98cc6f7876dabd08ca687eb8fffd7f0066c9f",
+     "signature": "af5fe69c3b66c1ca94f5c1be9a1a61d705a40189df51b025d3abf0f95e65e2cadc01e76746ba875863d13cde7c4ae69f5b9412486e27f0f851cc361ff24c2d03"
+    }
+   ],
+   "scripts": {
+    "288fea77a0f674c6080aadd8ed3ca42cd5a920bf1f00c0d3e63306e4": {
+     "language": "plutus:v3",
+     "cbor": "585c01010029800aba2aba1aab9eaab9dab9a4888896600264653001300600198031803800cc0180092225980099b8748008c01cdd500144c8cc892818050009805180580098041baa0028b200c180300098019baa0068a4d13656400401"
+    }
+   },
+   "redeemers": [
+    {
+     "validator": {
+      "index": 0,
+      "purpose": "spend"
+     },
+     "redeemer": "00",
+     "executionUnits": {
+      "memory": 1000000,
+      "cpu": 100000000
+     }
+    }
+   ]
+  }
+ ]
+}

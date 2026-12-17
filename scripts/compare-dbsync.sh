@@ -58,10 +58,10 @@ from tx t join block b on b.id = t.block_id where b.block_no between $LO and $HI
 -- epoch parameters
 select 'epoch_param', p.epoch_no, p.max_tx_size, encode(p.nonce,'hex') from epoch_param p
 where p.epoch_no between (select epoch_no from block where block_no = $LO) and (select epoch_no from block where block_no = $HI) order by 2;
--- stake per pool
+-- stake per pool; db-sync before 13.7.0.3 also keeps rows of 0
 select 'stake', es.epoch_no, count(*), md5(string_agg(pool||':'||amount, ',' order by pool)) from (
   select es.epoch_no, encode(ph.hash_raw,'hex') pool, sum(es.amount) amount from epoch_stake es join pool_hash ph on ph.id = es.pool_id
-  where es.epoch_no between (select epoch_no from block where block_no = $LO) and (select epoch_no from block where block_no = $HI) + 1
+  where es.amount > 0 and es.epoch_no between (select epoch_no from block where block_no = $LO) and (select epoch_no from block where block_no = $HI) + 1
   group by 1, 2) es group by 2 order by 2;
 -- metadata of transactions that create or spend a watched output
 select 'meta', encode(t.hash,'hex'), md.key, encode(md.bytes,'hex'), coalesce(md.json::text, 'NULL')

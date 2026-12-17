@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- `health` also fails when an epoch from the first stored block to the one after the newest has no stake, and names those epochs.
+- `scripts/compare-dbsync.sh` compares stake above 0 only, as db-sync before 13.7.0.3 also keeps rows of 0.
+
 ## 0.1.0
 
 First release. NIGHTSYNC fills a Postgres database in the cardano-db-sync schema with the rows a Midnight node reads, from Ogmios.

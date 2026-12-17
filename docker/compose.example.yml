@@ -33,7 +33,7 @@ services:
       NIGHTSYNC_MIDNIGHT_RPC: ${NIGHTSYNC_MIDNIGHT_RPC:?}
       NIGHTSYNC_START_SLOT: ${NIGHTSYNC_START_SLOT:-}
       NIGHTSYNC_START_HASH: ${NIGHTSYNC_START_HASH:-}
-    # unhealthy while the newest block is more than 30 minutes old; the first catch-up gets an hour
+    # unhealthy while the newest block is more than 30 minutes old or an epoch has no stake; the first catch-up gets an hour
     healthcheck:
       test: ["CMD", "node", "dist/main.js", "health"]
       interval: 5m

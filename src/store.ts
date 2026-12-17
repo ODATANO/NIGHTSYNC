@@ -72,6 +72,15 @@ export class Store {
     return r.rows[0] ? new Date(Number(r.rows[0].t) * 1000) : undefined;
   }
 
+  /** Epochs of the oldest and the newest stored block. */
+  async epochSpan(): Promise<{ first: number; newest: number } | undefined> {
+    const r = await this.pool.query(
+      'SELECT (SELECT epoch_no FROM block ORDER BY id LIMIT 1) AS first, (SELECT epoch_no FROM block ORDER BY id DESC LIMIT 1) AS newest',
+    );
+    const x = r.rows[0];
+    return x.first === null ? undefined : { first: Number(x.first), newest: Number(x.newest) };
+  }
+
   /** Empties the chain tables and forgets what was read from them. Epoch parameters and stake stay. */
   async clearChain(c: PoolClient): Promise<void> {
     await c.query('TRUNCATE block, tx, tx_out, tx_in, multi_asset, ma_tx_out, datum, tx_metadata RESTART IDENTITY');

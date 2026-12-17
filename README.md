@@ -34,11 +34,10 @@ panic and with the same block hashes as the node on db-sync.
 | datums | 3,610 | 133 |
 | epochs with parameters | 350 | 71 |
 | epochs with stake | 351 | 72 |
-| differences | none | 55 pools without stake in one epoch |
+| differences | none | none |
 
-Blocks, transactions, outputs, inputs, datums, metadata and epoch parameters are equal on both networks, and so
-is the stake on preview. The 55 pools on preprod are in the one epoch whose stake NIGHTSYNC recorded at the tip;
-see [Limits](#limits).
+Blocks, transactions, outputs, inputs, datums, metadata, epoch parameters and stake are equal on both networks.
+The script compares stake above 0 only; see [Limits](#limits).
 
 **Size.** The NIGHTSYNC database starts at the first watched output, db-sync holds the whole chain.
 
@@ -100,6 +99,9 @@ block of that epoch. From that block on, sync computes the nonces of later epoch
    `nightsync import-epochs epochs.jsonl`.
 4. `nightsync sync`. The first run saves the start point in the database. The process exits on any error
    and when no block arrives for 10 minutes, so run it with a restart policy, as the example compose does.
+5. `nightsync health` is the healthcheck. It fails when the newest block is older than
+   `NIGHTSYNC_MAX_LAG_MINUTES`, or when an epoch from the first stored block to the one after the newest has
+   no stake.
 
 ## Epoch nonces
 
@@ -148,18 +150,18 @@ when a new entry has outputs before that point.
 
 - A datum hash of a watched output whose datum appeared in a transaction before that output is not resolved.
 - A watch list entry that exists only between two readings `NIGHTSYNC_WATCH_STEP` blocks apart is missed.
-- NIGHTSYNC must run at least once per epoch at the tip; otherwise that epoch's stake snapshot is lost.
-  `bootstrap` loads it again from Mithril, `import-epochs` from a db-sync export.
+- NIGHTSYNC must run at least once per epoch at the tip; otherwise that epoch's stake snapshot is lost and
+  `health` fails. `bootstrap` loads it again from Mithril, `import-epochs` from a db-sync export.
 - Metadata that Ogmios sends as JSON is stored with minimal CBOR in `bytes`; the original encoding may differ.
   The node reads only `json`.
 - Metadata with a control character other than tab, newline and return in its text gets `json` null, as in
   db-sync 13.7. Metadata nested deeper than 2000 levels gets `json` null too, as in db-sync 13.8; db-sync 13.7
   stores it. Metadata that Ogmios sends as JSON and that is too deep to convert at all also gets empty `bytes`.
 - It starts after the Byron era.
-- db-sync keeps a stake row for a pool whose delegators all hold 0 ADA in the snapshot. NIGHTSYNC leaves out
-  every pool with 0 stake, because Ogmios does not tell those pools apart from pools without delegators.
-  Mithril leaves them out too. Epochs imported from db-sync keep db-sync's rows. midnight-node 2.1.101 gives a
-  pool that is missing from an epoch's stake a stake of 0, so it selects the same committee either way.
+- NIGHTSYNC leaves out every pool with 0 stake, as Mithril and db-sync from 13.7.0.3 on do. Older db-sync keeps
+  a stake row of 0 for a pool whose delegators all hold 0 ADA, and epochs imported from it keep those rows.
+  midnight-node 2.1.101 gives a pool that is missing from an epoch's stake a stake of 0, so it selects the same
+  committee either way.
 
 ## Image
 

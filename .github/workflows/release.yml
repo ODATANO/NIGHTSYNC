@@ -48,7 +48,7 @@ jobs:
             ghcr.io/${{ steps.version.outputs.owner }}/nightsync:${{ steps.version.outputs.version }}
             ${{ steps.version.outputs.prerelease == 'false' && format('ghcr.io/{0}/nightsync:latest', steps.version.outputs.owner) || '' }}
 
+      # Leaves the text of an existing release alone; generated notes would replace it.
       - uses: softprops/action-gh-release@v3
         with:
-          generate_release_notes: true
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}

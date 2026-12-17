@@ -1,7 +1,7 @@
 import { createInteractionContext, InteractionContext } from '@cardano-ogmios/client';
 import { Pool } from 'pg';
 import { ogmiosConnection, readConfig } from './config';
-import { bootstrap } from './bootstrap';
+import { bootstrap, epochsWithoutStake } from './bootstrap';
 import { importEpochs, startQuery } from './import';
 import { log } from './log';
 import { openMithril } from './mithril';
@@ -21,7 +21,8 @@ const USAGE = `usage:
   nightsync start-query       print SQL that finds the start point in a db-sync database
   nightsync import-epochs <file>   load nonces, maxTxSize and stake written by sql/export-epochs.sql
   nightsync rebuild           empty the chain tables and keep the epoch data; stop sync and the node first
-  nightsync health            exit 0 while the newest block is at most NIGHTSYNC_MAX_LAG_MINUTES old (30)`;
+  nightsync health            exit 0 while the newest block is at most NIGHTSYNC_MAX_LAG_MINUTES old (30)
+                              and every epoch up to the next one has stake`;
 
 async function main(argv: string[]): Promise<void> {
   const [cmd, ...args] = argv;
@@ -66,9 +67,11 @@ async function main(argv: string[]): Promise<void> {
   if (cmd === 'health') {
     const store = new Store(new Pool({ connectionString: requireEnv('NIGHTSYNC_DATABASE_URL'), max: 1 }));
     const h = tipHealth(await store.tipTime(), new Date(), Number(process.env.NIGHTSYNC_MAX_LAG_MINUTES ?? 30));
+    const noStake = epochsWithoutStake(await store.epochSpan(), await store.stakeEpochs());
     await store.pool.end();
     console.log(h.healthy ? `at the tip, ${h.lagMinutes} min behind` : `behind the tip: ${h.lagMinutes ?? 'no blocks'} min`);
-    process.exit(h.healthy ? 0 : 1);
+    if (noStake.length) console.log(`no stake for epochs ${noStake.join(', ')}; load it with bootstrap or import-epochs`);
+    process.exit(h.healthy && !noStake.length ? 0 : 1);
   }
   if (cmd === 'rebuild') {
     const cfg = readConfig();

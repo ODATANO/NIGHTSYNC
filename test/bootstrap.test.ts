@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { bootstrap, BootstrapStore, missingEpochs, startToSave } from '../src/bootstrap';
+import { bootstrap, BootstrapStore, epochsWithoutStake, missingEpochs, startToSave } from '../src/bootstrap';
 import type { MithrilApi } from '../src/mithril';
 import { epochParams, readNetworkFile } from '../src/network';
 import type { EpochParam, StakeEntry } from '../src/store';
@@ -85,6 +85,14 @@ describe('bootstrap', () => {
 describe('bootstrap helpers', () => {
   it('fills only the epochs the database lacks', () => {
     expect(missingEpochs(259, 263, new Set([260, 262]))).toEqual([259, 261, 263]);
+  });
+
+  it('asks for stake from the first block epoch through the epoch after the newest', () => {
+    const span = { first: 330, newest: 332 };
+    expect(epochsWithoutStake(span, new Set([330, 331, 332, 333]))).toEqual([]);
+    expect(epochsWithoutStake(span, new Set([330, 331, 332]))).toEqual([333]);
+    expect(epochsWithoutStake(span, new Set([330, 332, 333]))).toEqual([331]);
+    expect(epochsWithoutStake(undefined, new Set())).toEqual([]);
   });
 
   it('saves the start point only on an empty database', () => {

@@ -16,6 +16,12 @@ export function missingEpochs(first: number, last: number, have: Set<number>): n
   return out;
 }
 
+/** Epochs without stake, from the epoch of the oldest stored block to the epoch after the newest block. */
+export function epochsWithoutStake(span: { first: number; newest: number } | undefined, have: Set<number>): number[] {
+  // At the tip, sync stores the next epoch's stake as soon as an epoch begins.
+  return span ? missingEpochs(span.first, span.newest + 1, have) : [];
+}
+
 /** The start point to save, or undefined when the saved one already equals the file's. */
 export function startToSave(saved: string | undefined, hasBlocks: boolean, file: Point): Point | undefined {
   if (saved) {

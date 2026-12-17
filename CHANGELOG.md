@@ -4,6 +4,7 @@
 
 - `health` also fails when an epoch from the first stored block to the one after the newest has no stake, and names those epochs.
 - `scripts/compare-dbsync.sh` compares stake above 0 only, as db-sync before 13.7.0.3 also keeps rows of 0.
+- Image on Node.js 26.15.0. Tests run on Node.js 22, 24 and 26.
 
 ## 0.1.0
 

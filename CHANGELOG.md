@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Image on Node.js 26.15.1. It fixes CVE-2026-143945 in `JSON.parse()`: a malformed, deeply nested document can crash the process or run code.
+
 ## 0.1.1
 
 - `health` also fails when an epoch from the first stored block to the one after the newest has no stake, and names those epochs.

@@ -1,6 +1,7 @@
 import type { Point, TransactionOutputReference } from '@cardano-ogmios/schema';
 import { Pool, PoolClient } from 'pg';
 import { lastMaId, lastOutId, lastTxId } from './ids';
+import { log } from './log';
 import type { Known, Rows } from './rows';
 
 export interface StakeEntry { pool: Buffer; amount: bigint }
@@ -81,9 +82,36 @@ export class Store {
     return x.first === null ? undefined : { first: Number(x.first), newest: Number(x.newest) };
   }
 
+  /** Brings a database created by an earlier release to the layout of sql/schema.sql. */
+  async upgrade(): Promise<void> {
+    await this.inTransaction(async (c) => {
+      const utxo = await c.query("SELECT to_regclass('nightsync_watched_utxo') IS NULL AS missing");
+      if (!utxo.rows[0].missing) return;
+      log.info('creating nightsync_watched_utxo from the stored outputs');
+      await c.query(
+        `CREATE TABLE nightsync_watched_utxo (
+           hash hash32type NOT NULL, index txindex NOT NULL, tx_id bigint NOT NULL, PRIMARY KEY (hash, index))`,
+      );
+      await c.query(
+        `INSERT INTO nightsync_watched_utxo (hash, index, tx_id)
+         SELECT t.hash, o.index, o.tx_id FROM tx_out o JOIN tx t ON t.id = o.tx_id
+          WHERE o.address <> '' AND NOT EXISTS (SELECT 1 FROM tx_in i WHERE i.tx_out_id = o.tx_id AND i.tx_out_index = o.index)`,
+      );
+    });
+    // The old index goes last, so the node waits for its lock only for the commit.
+    await this.inTransaction(async (c) => {
+      const hash = await c.query("SELECT 1 FROM pg_indexes WHERE indexname = 'idx_tx_out_address' AND indexdef LIKE '% USING hash %'");
+      if (!hash.rowCount) return;
+      log.info('replacing the hash index on tx_out.address with a btree');
+      await c.query('CREATE INDEX idx_tx_out_address_btree ON tx_out (address)');
+      await c.query('DROP INDEX idx_tx_out_address');
+      await c.query('ALTER INDEX idx_tx_out_address_btree RENAME TO idx_tx_out_address');
+    });
+  }
+
   /** Empties the chain tables and forgets what was read from them. Epoch parameters and stake stay. */
   async clearChain(c: PoolClient): Promise<void> {
-    await c.query('TRUNCATE block, tx, tx_out, tx_in, multi_asset, ma_tx_out, datum, tx_metadata RESTART IDENTITY');
+    await c.query('TRUNCATE block, tx, tx_out, tx_in, multi_asset, ma_tx_out, datum, tx_metadata, nightsync_watched_utxo RESTART IDENTITY');
     await c.query("DELETE FROM nightsync_state WHERE key IN ('watch_list', 'nonce_state', 'proposals_checked_from')");
   }
 
@@ -104,10 +132,22 @@ export class Store {
 
   /** Answers the references a batch makes outside itself. Unknown producers of kept input lists get placeholder rows. */
   async known(c: PoolClient, refs: TransactionOutputReference[], fullListProducers: string[], witnessDatums: string[]): Promise<Known> {
-    const hashes = [...new Set([...refs.map((r) => r.transaction.id), ...fullListProducers])].map((h) => Buffer.from(h, 'hex'));
     const txIds = new Map<string, bigint>();
-    if (hashes.length) {
-      const r = await c.query("SELECT encode(hash, 'hex') AS h, id FROM tx WHERE hash = ANY($1::bytea[])", [hashes]);
+    const watchedOuts = new Set<string>();
+    if (refs.length) {
+      const r = await c.query(
+        `SELECT encode(w.hash, 'hex') AS h, w.index, w.tx_id FROM unnest($1::bytea[], $2::int[]) AS r(h, i)
+           JOIN nightsync_watched_utxo w ON w.hash = r.h AND w.index = r.i`,
+        [refs.map((x) => Buffer.from(x.transaction.id, 'hex')), refs.map((x) => x.index)],
+      );
+      for (const x of r.rows) {
+        watchedOuts.add(`${x.h}#${x.index}`);
+        txIds.set(x.h, BigInt(x.tx_id));
+      }
+    }
+    const producers = fullListProducers.filter((h) => !txIds.has(h)).map((h) => Buffer.from(h, 'hex'));
+    if (producers.length) {
+      const r = await c.query("SELECT encode(hash, 'hex') AS h, id FROM tx WHERE hash = ANY($1::bytea[])", [producers]);
       for (const x of r.rows) txIds.set(x.h, BigInt(x.id));
     }
     const missing = fullListProducers.filter((h) => !txIds.has(h)).map((h) => Buffer.from(h, 'hex'));
@@ -118,18 +158,6 @@ export class Store {
       );
       const r = await c.query("SELECT encode(hash, 'hex') AS h, id FROM tx WHERE hash = ANY($1::bytea[])", [missing]);
       for (const x of r.rows) txIds.set(x.h, BigInt(x.id));
-    }
-    const watchedOuts = new Set<string>();
-    if (refs.length) {
-      const r = await c.query(
-        `SELECT encode(t.hash, 'hex') || '#' || o.index AS k
-           FROM unnest($1::bytea[], $2::int[]) AS r(h, i)
-           JOIN tx t ON t.hash = r.h
-           JOIN tx_out o ON o.tx_id = t.id AND o.index = r.i
-          WHERE o.address <> ''`,
-        [refs.map((x) => Buffer.from(x.transaction.id, 'hex')), refs.map((x) => x.index)],
-      );
-      for (const x of r.rows) watchedOuts.add(x.k);
     }
     const datumWanted = new Set<string>();
     if (witnessDatums.length) {
@@ -144,7 +172,7 @@ export class Store {
   }
 
   async write(c: PoolClient, rows: Rows): Promise<void> {
-    const { blocks, txs, outs, placeholders, assets, txIns, datums, metas } = rows;
+    const { blocks, txs, outs, placeholders, assets, txIns, datums, metas, utxoAdded, utxoSpent } = rows;
     if (blocks.length) {
       await c.query(
         `INSERT INTO block (id, hash, epoch_no, slot_no, block_no, time, tx_count)
@@ -209,12 +237,34 @@ export class Store {
         [s(metas.map((m) => m.key)), metas.map((m) => m.json), metas.map((m) => m.bytes), s(metas.map((m) => m.txId))],
       );
     }
+    if (utxoSpent.length) {
+      await c.query(
+        'DELETE FROM nightsync_watched_utxo w USING unnest($1::bytea[], $2::int[]) AS u(hash, index) WHERE w.hash = u.hash AND w.index = u.index',
+        [utxoSpent.map((u) => u.hash), utxoSpent.map((u) => u.index)],
+      );
+    }
+    if (utxoAdded.length) {
+      await c.query(
+        'INSERT INTO nightsync_watched_utxo (hash, index, tx_id) SELECT * FROM unnest($1::bytea[], $2::smallint[], $3::bigint[])',
+        [utxoAdded.map((u) => u.hash), utxoAdded.map((u) => u.index), s(utxoAdded.map((u) => u.txId))],
+      );
+    }
   }
 
   // Removes every row above a block. When the rollback leaves `tipEpoch`, its parameters and the stake of
   // `tipEpoch + 1` go too, as both were read from the ledger in it. Older epoch rows stay, imported ones included.
   async rollbackTo(c: PoolClient, height: number, epoch: number, tipEpoch: number): Promise<void> {
     const tx = lastTxId(height);
+    // Watched outputs spent by the removed blocks are unspent again.
+    await c.query(
+      `INSERT INTO nightsync_watched_utxo (hash, index, tx_id)
+       SELECT t.hash, o.index, o.tx_id FROM tx_in i
+         JOIN tx_out o ON o.tx_id = i.tx_out_id AND o.index = i.tx_out_index
+         JOIN tx t ON t.id = o.tx_id
+        WHERE i.tx_in_id > $1 AND o.tx_id <= $1 AND o.address <> ''`,
+      [String(tx)],
+    );
+    await c.query('DELETE FROM nightsync_watched_utxo WHERE tx_id > $1', [String(tx)]);
     await c.query('DELETE FROM ma_tx_out WHERE id > $1', [String(lastMaId(lastOutId(tx)))]);
     await c.query('DELETE FROM tx_out WHERE tx_id > $1', [String(tx)]);
     await c.query('DELETE FROM tx_in WHERE tx_in_id > $1', [String(tx)]);

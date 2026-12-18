@@ -76,6 +76,7 @@ async function main(argv: string[]): Promise<void> {
   if (cmd === 'rebuild') {
     const cfg = readConfig();
     const store = new Store(new Pool({ connectionString: cfg.databaseUrl }));
+    await store.upgrade();
     const start = await rebuild(store, cfg.start);
     await store.pool.end();
     log.info('chain tables emptied, epoch data kept; the next sync starts here', { start });
@@ -83,7 +84,9 @@ async function main(argv: string[]): Promise<void> {
   }
   if (cmd === 'sync') {
     const cfg = readConfig();
-    await new Sync(cfg, new Store(new Pool({ connectionString: cfg.databaseUrl, max: 4 }))).run();
+    const store = new Store(new Pool({ connectionString: cfg.databaseUrl, max: 4 }));
+    await store.upgrade();
+    await new Sync(cfg, store).run();
     return;
   }
   console.error(USAGE);

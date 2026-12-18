@@ -91,6 +91,13 @@ CREATE TABLE nightsync_state (
 );
 -- Ids of placeholder rows for transactions from before the sync start, used negated.
 CREATE SEQUENCE nightsync_synthetic_tx;
+-- Unspent watched outputs by transaction hash, so a batch finds the ones it spends without a lookup in tx.
+CREATE TABLE nightsync_watched_utxo (
+    hash hash32type NOT NULL,
+    index txindex NOT NULL,
+    tx_id bigint NOT NULL,
+    PRIMARY KEY (hash, index)
+);
 
 CREATE INDEX idx_block_block_no ON block (block_no);
 CREATE INDEX idx_block_epoch_no ON block (epoch_no);
@@ -98,7 +105,9 @@ CREATE INDEX idx_block_slot_no ON block (slot_no);
 CREATE INDEX idx_block_time ON block ("time");
 CREATE INDEX idx_tx_block_id ON tx (block_id);
 CREATE INDEX idx_tx_out_tx_id ON tx_out (tx_id);
-CREATE INDEX idx_tx_out_address ON tx_out USING hash (address);
+-- A btree where db-sync has a hash index: placeholder rows share the empty address, and each duplicate slows
+-- a hash index down. Since Shelley the ledger limits the size of an address, so every address fits a btree.
+CREATE INDEX idx_tx_out_address ON tx_out (address);
 CREATE INDEX idx_tx_out_data_hash ON tx_out (data_hash);
 CREATE INDEX idx_tx_out_consumed_by_tx_id ON tx_out (consumed_by_tx_id);
 CREATE INDEX idx_tx_in_tx_in_id ON tx_in (tx_in_id);

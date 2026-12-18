@@ -60,6 +60,23 @@ describe('rows of a block with a cNIGHT registration', () => {
     expect(rows.placeholders).toHaveLength(2);
     expect(rows.placeholders.every((p) => p.address === '')).toBe(true);
   });
+
+  it('lists the watched outputs it creates as unspent', () => {
+    const hashOf = new Map(rows.txs.map((t) => [t.id, t.hash.toString('hex')]));
+    expect(rows.utxoAdded.map((u) => [u.hash.toString('hex'), u.index, u.txId])).toEqual(rows.outs.map((o) => [hashOf.get(o.txId), o.index, o.txId]));
+    expect(rows.utxoSpent).toEqual([]);
+  });
+
+  it('leaves out a watched output that is created and spent in the same batch', () => {
+    const [first, ...others] = rows.utxoAdded;
+    const next = block(4741489);
+    next.height = b.height + 1;
+    next.transactions![0]!.collaterals = [{ transaction: { id: first!.hash.toString('hex') }, index: first!.index }];
+    const both = buildRows([b, next], clock, w, knownFor([b, next], w));
+    expect(both.txIns.at(-1)).toMatchObject({ spender: txId(next.height, 0), producer: first!.txId, index: first!.index });
+    expect(both.utxoAdded).toEqual(others);
+    expect(both.utxoSpent).toEqual([]);
+  });
 });
 
 describe('rows of a transaction whose scripts failed', () => {
@@ -85,6 +102,7 @@ describe('spends across batches', () => {
     const rows = buildRows([b], clock, w, known);
     expect(rows.txIns).toEqual([{ id: inId(txId(4741489, 0), 0), spender: txId(4741489, 0), producer: 77n, index: 0 }]);
     expect(rows.placeholders).toEqual([]);
+    expect(rows.utxoSpent).toEqual([{ hash: Buffer.from(spent.transaction.id, 'hex'), index: spent.index }]);
   });
 });
 

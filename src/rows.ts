@@ -13,6 +13,7 @@ export interface AssetRow { id: bigint; outId: bigint; policy: Buffer; name: Buf
 export interface TxInRow { id: bigint; spender: bigint; producer: bigint; index: number }
 export interface DatumRow { hash: Buffer; txId: bigint; value: string | null; bytes: Buffer }
 export interface MetaRow { key: bigint; json: string | null; bytes: Buffer; txId: bigint }
+export interface UtxoRow { hash: Buffer; index: number; txId: bigint }
 
 export interface Rows {
   blocks: BlockRow[];
@@ -24,6 +25,10 @@ export interface Rows {
   txIns: TxInRow[];
   datums: DatumRow[];
   metas: MetaRow[];
+  /** Watched outputs the batch creates and leaves unspent. */
+  utxoAdded: UtxoRow[];
+  /** Stored watched outputs the batch spends. */
+  utxoSpent: Omit<UtxoRow, 'txId'>[];
 }
 
 export interface Watch { addresses: Set<string>; policies: Set<string> }
@@ -31,12 +36,16 @@ export interface Watch { addresses: Set<string>; policies: Set<string> }
 /** What the database already holds, for references that point outside the batch. */
 export interface Known {
   txIds: Map<string, bigint>; // transaction hash to id, including placeholders for transactions before the sync start
-  watchedOuts: Set<string>; // "hash#index" of stored outputs that are watched
+  watchedOuts: Set<string>; // "hash#index" of stored watched outputs that are unspent
   datumWanted: Set<string>; // datum hashes of stored outputs that have no datum row yet
 }
 
 export const refKey = (r: TransactionOutputReference) => `${r.transaction.id}#${r.index}`;
 const buf = (hex: string) => Buffer.from(hex, 'hex');
+const fromKey = (key: string) => {
+  const [hash, index] = key.split('#');
+  return { hash: buf(hash!), index: Number(index) };
+};
 
 /** Inputs as db-sync records them: collateral inputs for a transaction whose scripts failed. */
 export function spentInputs(tx: Transaction): TransactionOutputReference[] {
@@ -104,9 +113,10 @@ function jsonOrNull(convert: (b: Uint8Array) => Json, bytes: Uint8Array): string
 
 /** Rows for a batch of consecutive blocks, in the layout of cardano-db-sync 13.7. */
 export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, known: Known): Rows {
-  const rows: Rows = { blocks: [], txs: [], outs: [], placeholders: [], assets: [], txIns: [], datums: [], metas: [] };
+  const rows: Rows = { blocks: [], txs: [], outs: [], placeholders: [], assets: [], txIns: [], datums: [], metas: [], utxoAdded: [], utxoSpent: [] };
   const txIds = new Map(known.txIds);
   const watched = new Set(known.watchedOuts);
+  const created = new Map<string, bigint>();
   const datumWanted = new Set(known.datumWanted);
   const datumDone = new Set<string>();
   const placeholderDone = new Set<string>();
@@ -167,6 +177,7 @@ export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, know
           .sort((x, y) => (x.policy === y.policy ? cmp(x.name, y.name) : cmp(x.policy, y.policy)));
         assets.forEach((a, k) => rows.assets.push({ id: maId(oid, k), outId: oid, policy: buf(a.policy), name: buf(a.name), quantity: a.quantity }));
         watched.add(`${tx.id}#${index}`);
+        created.set(`${tx.id}#${index}`, id);
       }
       // A datum hash of a watched output can be resolved by any later transaction's witnesses.
       for (const [hash, cbor] of Object.entries(witness)) if (datumWanted.has(hash)) addDatum(hash, buf(cbor), id);
@@ -183,6 +194,8 @@ export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, know
       txIds.set(tx.id, id);
     });
   }
+  for (const key of known.watchedOuts) if (!watched.has(key)) rows.utxoSpent.push(fromKey(key));
+  for (const [key, tx] of created) if (watched.has(key)) rows.utxoAdded.push({ ...fromKey(key), txId: tx });
   return rows;
 }
 

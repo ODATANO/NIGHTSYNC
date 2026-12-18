@@ -6,7 +6,7 @@ same tables, but only with the rows the node reads, straight from Ogmios. The no
 
 ## Status
 
-Tested with NIGHTSYNC 0.1.0 to 0.1.3 and midnight-node 2.1.101 and 2.1.300 in December 2026. Since 17 December
+Tested with NIGHTSYNC 0.1.0 to 0.2.0 and midnight-node 2.1.101 and 2.1.300 in December 2026. Since 17 December
 the nodes on preview and preprod read Cardano only from NIGHTSYNC, since 18 December a node on mainnet too.
 
 - **Mainnet:** an empty database caught up from its start point, block 12,517,624 of October 2025, to the tip
@@ -52,7 +52,12 @@ The tables and columns of db-sync 13.7 that midnight-node 2.1.101 queries (`sql/
 - per epoch: nonce, `max_tx_size` and the stake of each pool
 
 Row ids follow chain order, as the node bounds some queries by id ranges. Unwatched outputs spent by a
-transaction whose input list is kept are present with an empty address.
+transaction whose input list is kept are present with an empty address. As these rows share one address, the
+index on `tx_out.address` is a btree; the hash index of db-sync slows down with every duplicate.
+
+Two tables are NIGHTSYNC's own: `nightsync_state` and `nightsync_watched_utxo`, the unspent watched outputs
+that new blocks are matched against. `sync` and `rebuild` bring a database of an earlier release to this
+layout when they start; on mainnet that takes about a minute.
 
 The watched addresses and policies come from the node itself, through the runtime APIs it uses for its own
 queries (`nightsync watch-list`). An empty database needs an archive node, as the list is read across the

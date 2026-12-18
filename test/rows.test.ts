@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BlockPraos } from '@cardano-ogmios/schema';
+import type { BlockPraos, MetadataLabels } from '@cardano-ogmios/schema';
+import { Cbor, CborArray, CborText } from '@harmoniclabs/cbor';
 import { SlotClock } from '../src/clock';
 import { inId, maId, outId, txId } from '../src/ids';
+import { parseJson } from '../src/json';
 import { buildRows, Known, outsideReferences, Watch } from '../src/rows';
 import { scriptHashOf } from '../src/watch';
 
@@ -83,5 +85,46 @@ describe('spends across batches', () => {
     const rows = buildRows([b], clock, w, known);
     expect(rows.txIns).toEqual([{ id: inId(txId(4741489, 0), 0), spender: txId(4741489, 0), producer: 77n, index: 0 }]);
     expect(rows.placeholders).toEqual([]);
+  });
+});
+
+describe('metadata of a watched transaction', () => {
+  // Label 1 of mainnet transaction 005014b4...; Ogmios' JSON form of it lacks the bytes field uniqueId.
+  const UNIQUE_ID = 'af2094f10d168388e3a0685bf934b48df9828f572c46f1182bc9dafb94de0fdd';
+  const LABEL_1 = `a36b746f6b656e5061697249441904d864747970650268756e6971756549645820${UNIQUE_ID}`;
+  const w: Watch = { addresses: new Set([MAPPING]), policies: new Set([scriptHashOf(MAPPING), CNIGHT]) };
+  const metas = (labels: MetadataLabels) => {
+    const b = block(4871629);
+    b.transactions![2]!.metadata = { hash: '00'.repeat(32), labels };
+    return buildRows([b], clock, w, knownFor([b], w)).metas;
+  };
+  const textCbor = (t: string) => Buffer.from(Cbor.encode(new CborArray([new CborText(t)]))).toString('hex');
+
+  it('stores the original CBOR and the JSON db-sync stores, with bytes as 0x text', () => {
+    const [m] = metas({ 1: { cbor: LABEL_1, json: { tokenPairID: 1240n, type: 2n } } });
+    expect(m!.key).toBe(1n);
+    expect(m!.bytes.toString('hex')).toBe(`a101${LABEL_1}`);
+    expect(parseJson(m!.json!)).toEqual({ tokenPairID: 1240n, type: 2n, uniqueId: `0x${UNIQUE_ID}` });
+  });
+
+  it('refuses metadata that came without CBOR', () => {
+    expect(() => metas({ 1: { json: { tokenPairID: 1240n, type: 2n } } })).toThrow(/--include-metadata-cbor/);
+  });
+
+  it('stores null json wherever db-sync writes \\u000, and keeps tab, newline and return', () => {
+    const json = (t: string) => metas({ 1: { cbor: textCbor(t) } })[0]!.json;
+    for (const c of ['\u0000', '\u0001', '\b', '\f', '\u000b', '\u000f', '\\u0001']) expect(json(`a${c}`)).toBeNull();
+    expect(json('a\tb\nc\rd\u0010')).toBe('["a\\tb\\nc\\rd\\u0010"]');
+    expect(json('\\b\\f')).toBe('["\\\\b\\\\f"]');
+  });
+
+  it('stores null json beyond 2000 levels of nesting and keeps the bytes', () => {
+    const nested = (depth: number) => '81'.repeat(depth) + '01';
+    expect(metas({ 1: { cbor: nested(2000) } })[0]!.json).toBe('['.repeat(2000) + '1' + ']'.repeat(2000));
+    for (const depth of [2001, 100_000]) {
+      const [m] = metas({ 1: { cbor: nested(depth) } });
+      expect(m!.json).toBeNull();
+      expect(m!.bytes.toString('hex')).toBe(`a101${nested(depth)}`);
+    }
   });
 });

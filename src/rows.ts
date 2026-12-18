@@ -1,10 +1,10 @@
 import type { BlockPraos, Transaction, TransactionOutput, TransactionOutputReference } from '@cardano-ogmios/schema';
 import { blake2b_256 } from '@harmoniclabs/crypto';
-import { metadatumCbor, metadatumJson, plutusDataJson } from './cbor-json';
+import { metadatumJson, plutusDataJson } from './cbor-json';
 import { dbsyncTime, SlotClock } from './clock';
 import { blockId, inId, maId, outId, txId } from './ids';
 import { Json, jsonbText } from './json';
-import { isMarkedInt, ogmiosInt, ogmiosText } from './ogmios-json';
+import { ogmiosInt } from './ogmios-json';
 
 export interface BlockRow { id: bigint; hash: Buffer; epoch: number; slot: number; height: number; time: string; txCount: number }
 export interface TxRow { id: bigint; hash: Buffer; blockId: bigint; blockIndex: number }
@@ -102,16 +102,6 @@ function jsonOrNull(convert: (b: Uint8Array) => Json, bytes: Uint8Array): string
   }
 }
 
-/** json and bytes of a metadatum Ogmios sent as JSON; null and no bytes when it cannot be converted, for instance when nested too deep. */
-export function metadatumFromJson(label: bigint, v: unknown): { json: string | null; bytes: Buffer } {
-  try {
-    const json = noSchemaJson(v);
-    return { json: jsonbText(json), bytes: Buffer.from(metadataBytes(label, metadatumCbor(json))) };
-  } catch {
-    return { json: null, bytes: Buffer.alloc(0) };
-  }
-}
-
 /** Rows for a batch of consecutive blocks, in the layout of cardano-db-sync 13.7. */
 export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, known: Known): Rows {
   const rows: Rows = { blocks: [], txs: [], outs: [], placeholders: [], assets: [], txIns: [], datums: [], metas: [] };
@@ -183,16 +173,11 @@ export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, know
 
       if (relevant && tx.metadata) {
         for (const [label, m] of Object.entries(tx.metadata.labels)) {
-          // Ogmios sends a metadatum as JSON when that loses nothing, as CBOR otherwise.
+          // Ogmios' JSON form of a metadatum leaves out fields whose value is bytes; only the CBOR is complete.
+          if (m.cbor === undefined) throw new Error(`metadata label ${label} of ${tx.id} came without CBOR; run Ogmios with --include-metadata-cbor`);
           const key = BigInt(label);
-          if (m.cbor !== undefined) {
-            const value = buf(m.cbor);
-            rows.metas.push({ key, json: jsonOrNull(metadatumJson, value), bytes: Buffer.from(metadataBytes(key, value)), txId: id });
-          } else if (m.json !== undefined) {
-            rows.metas.push({ key, ...metadatumFromJson(key, m.json), txId: id });
-          } else {
-            throw new Error(`metadata label ${label} of ${tx.id} has neither CBOR nor JSON`);
-          }
+          const value = buf(m.cbor);
+          rows.metas.push({ key, json: jsonOrNull(metadatumJson, value), bytes: Buffer.from(metadataBytes(key, value)), txId: id });
         }
       }
       txIds.set(tx.id, id);
@@ -202,17 +187,3 @@ export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, know
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Ogmios' no-schema metadatum with every number as a bigint, whether or not the client converted it. */
-export function noSchemaJson(v: unknown): Json {
-  if (isMarkedInt(v)) return ogmiosInt(v);
-  if (typeof v === 'string') return ogmiosText(v);
-  if (typeof v === 'bigint') return v;
-  if (typeof v === 'number') {
-    if (!Number.isSafeInteger(v)) throw new Error(`metadata number ${v} lost precision`);
-    return BigInt(v);
-  }
-  if (Array.isArray(v)) return v.map(noSchemaJson);
-  if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [ogmiosText(k), noSchemaJson(x)]));
-  throw new Error(`${String(v)} is not a metadatum`);
-}

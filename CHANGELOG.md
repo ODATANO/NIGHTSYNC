@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Metadata comes only from the CBOR that Ogmios sends with `--include-metadata-cbor`. Ogmios' JSON form leaves out fields whose value is bytes. Without the CBOR, `sync` stops and names the option.
+- A database synced with an earlier release may lack such fields; `nightsync rebuild` fills them.
+- `scripts/compare-dbsync.sh` reads rows in batches, so a mainnet comparison fits in memory.
+
 ## 0.1.2
 
 - Image on Node.js 26.15.1. It fixes CVE-2026-143945 in `JSON.parse()`: a malformed, deeply nested document can crash the process or run code.

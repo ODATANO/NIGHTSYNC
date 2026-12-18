@@ -5,8 +5,9 @@
 set -euo pipefail
 : "${NIGHTSYNC_PSQL:?}" "${DBSYNC_PSQL:?}"
 D="out/compare-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$D"
-ours() { bash -c "$NIGHTSYNC_PSQL -At -v ON_ERROR_STOP=1"; }
-theirs() { bash -c "$DBSYNC_PSQL -At -v ON_ERROR_STOP=1"; }
+# FETCH_COUNT makes psql read rows in batches; a whole mainnet result does not fit in memory.
+ours() { bash -c "$NIGHTSYNC_PSQL -At -v ON_ERROR_STOP=1 -v FETCH_COUNT=10000"; }
+theirs() { bash -c "$DBSYNC_PSQL -At -v ON_ERROR_STOP=1 -v FETCH_COUNT=10000"; }
 
 # Bounds and the watch list come from NIGHTSYNC; db-sync is asked the same questions.
 read -r LO OUR_HI <<<"$(echo "select min(block_no)||' '||max(block_no) from block" | ours)"

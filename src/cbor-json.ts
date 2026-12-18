@@ -56,20 +56,6 @@ function metadatum(o: CborObj): Json {
   throw new Error('CBOR value is not transaction metadata');
 }
 
-// Minimal CBOR of a metadatum Ogmios sent as no-schema JSON, made of integers, text, lists and text-keyed maps.
-// The original encoding may differ. An integer map key, for instance, arrives as text.
-export function metadatumCbor(v: Json): Uint8Array {
-  return Cbor.encode(toCbor(v));
-}
-
-function toCbor(v: Json): CborObj {
-  if (typeof v === 'bigint') return v < 0n ? new CborNegInt(v) : new CborUInt(v);
-  if (typeof v === 'string') return new CborText(v);
-  if (Array.isArray(v)) return new CborArray(v.map(toCbor));
-  if (v !== null && typeof v === 'object') return new CborMap(Object.entries(v).map(([k, x]) => ({ k: new CborText(k), v: toCbor(x) })));
-  throw new Error(`${String(v)} is not a metadatum`);
-}
-
 function metadataKey(k: CborObj): string {
   const n = int(k);
   if (n !== undefined) return n.toString();

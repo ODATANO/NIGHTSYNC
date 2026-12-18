@@ -6,10 +6,11 @@ same tables, but only with the rows the node reads, straight from Ogmios. The no
 
 ## Status
 
-Tested with NIGHTSYNC 0.1.0 to 0.1.2 and midnight-node 2.1.101 and 2.1.300 in December 2026. Since 17 December
+Tested with NIGHTSYNC 0.1.0 to 0.1.3 and midnight-node 2.1.101 and 2.1.300 in December 2026. Since 17 December
 the nodes on preview and preprod read Cardano only from NIGHTSYNC, since 18 December a node on mainnet too.
 
-- **Mainnet:** synced from block 12,517,624 to the tip in about 7.5 hours on 14 cores, 1.83 million blocks.
+- **Mainnet:** an empty database caught up from its start point, block 12,517,624 of October 2025, to the tip
+  in about 6.5 hours on 14 cores: 1.83 million blocks.
   The node started from a copy of a node on db-sync and follows the tip with the same block hashes.
 - **From genesis:** on preprod a node on NIGHTSYNC alone synced 3.69 million blocks in 64 hours on 8 cores,
   with the block hashes of a node on db-sync.
@@ -18,16 +19,16 @@ the nodes on preview and preprod read Cardano only from NIGHTSYNC, since 18 Dece
 
 `scripts/compare-dbsync.sh` compares what the node reads with a db-sync database of the same network:
 
-| | preview | preprod |
-|---|---|---|
-| Cardano blocks | 1,052,638 | 1,246,114 |
-| transactions | 1,007,735 | 2,517,634 |
-| outputs with a watched token | 8,694 | 1,165 |
-| outputs at a watched address | 3,740 | 88 |
-| datums | 3,610 | 133 |
-| epochs with parameters | 350 | 71 |
-| epochs with stake | 351 | 72 |
-| differences | none | none |
+| | preview | preprod | mainnet |
+|---|---|---|---|
+| Cardano blocks | 1,052,638 | 1,246,114 | 1,827,115 |
+| transactions | 1,007,735 | 2,517,634 | 13,507,319 |
+| outputs with a watched token | 8,694 | 1,165 | 3,143,672 |
+| outputs at a watched address | 3,740 | 88 | 5,615 |
+| datums | 3,610 | 133 | 1,220,961 |
+| epochs with parameters | 350 | 71 | 87 |
+| epochs with stake | 351 | 72 | 88 |
+| differences | none | none | none |
 
 It compares blocks, transactions, outputs, inputs, datums, metadata, epoch parameters and stake above 0.
 

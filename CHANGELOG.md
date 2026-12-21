@@ -4,7 +4,7 @@
 
 - Catching up is about seven times faster on mainnet. Inputs are matched against the new table `nightsync_watched_utxo` of unspent watched outputs, not each looked up in `tx`.
 - `idx_tx_out_address` is a btree. Placeholder rows share the empty address, and the hash index of db-sync slows down with every duplicate.
-- `sync` and `rebuild` bring a database of an earlier release to this layout when they start; on mainnet that takes about a minute.
+- `sync` and `rebuild` bring a database of an earlier release to this layout when they start; on mainnet that takes about two and a half minutes.
 
 ## 0.1.3
 

@@ -12,6 +12,10 @@ the nodes on preview and preprod read Cardano only from NIGHTSYNC, since 18 Dece
 - **Mainnet:** an empty database caught up from its start point, block 12,517,624 of October 2025, to the tip
   in about 6.5 hours on 14 cores: 1.83 million blocks.
   The node started from a copy of a node on db-sync and follows the tip with the same block hashes.
+- **Epoch change on mainnet:** NIGHTSYNC was at the tip when epoch 675 began on 20 December. The epoch's
+  nonce and `max_tx_size` are the same as in db-sync, and the node followed into the epoch with the same
+  block hashes as the node on db-sync. NIGHTSYNC stored the epoch's first block about 2.5 minutes after it
+  was made, together with the epoch's parameters and the next stake snapshot.
 - **From genesis:** on preprod a node on NIGHTSYNC alone synced 3.69 million blocks in 64 hours on 8 cores,
   with the block hashes of a node on db-sync.
 - **Own stake:** preprod epoch 330 is the first with stake that NIGHTSYNC recorded at the tip. The node
@@ -57,7 +61,7 @@ index on `tx_out.address` is a btree; the hash index of db-sync slows down with 
 
 Two tables are NIGHTSYNC's own: `nightsync_state` and `nightsync_watched_utxo`, the unspent watched outputs
 that new blocks are matched against. `sync` and `rebuild` bring a database of an earlier release to this
-layout when they start; on mainnet that takes about a minute.
+layout when they start; on mainnet that takes about two and a half minutes.
 
 The watched addresses and policies come from the node itself, through the runtime APIs it uses for its own
 queries (`nightsync watch-list`). An empty database needs an archive node, as the list is read across the

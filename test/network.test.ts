@@ -34,24 +34,34 @@ describe('network files', () => {
 
   it('adds the stored epochs after the last one and stops at a gap', () => {
     const f = readNetworkFile('preprod');
+    const last = f.epochs.at(-1)!.epoch;
     const nonce = (b: number) => Buffer.alloc(32, b);
-    const stored = [...epochParams(f), { epoch: 332, maxTxSize: 16384, nonce: nonce(1) }, { epoch: 334, maxTxSize: 16384, nonce: nonce(2) }];
-    const nonces = { ...f.nonces, epoch: 332, slot: f.nonces.slot + 432000, epochNonce: nonce(1).toString('hex') };
+    const stored = [...epochParams(f), { epoch: last + 1, maxTxSize: 16384, nonce: nonce(1) }, { epoch: last + 3, maxTxSize: 16384, nonce: nonce(2) }];
+    const nonces = { ...f.nonces, epoch: last + 1, slot: f.nonces.slot + 432000, epochNonce: nonce(1).toString('hex') };
     const next = withEpochs(f, stored, nonces);
-    expect(next.epochs.at(-1)).toEqual({ epoch: 332, maxTxSize: 16384, nonce: nonce(1).toString('hex') });
+    expect(next.epochs.at(-1)).toEqual({ epoch: last + 1, maxTxSize: 16384, nonce: nonce(1).toString('hex') });
     expect(next.epochs).toHaveLength(f.epochs.length + 1);
     expect(parseNetworkFile(networkFileText(next)).nonces).toEqual(nonces);
   });
 
   it('adds stored epochs only up to the epoch of the nonce state', () => {
     const f = readNetworkFile('preprod');
-    const stored = [...epochParams(f), { epoch: 332, maxTxSize: 16384, nonce: Buffer.alloc(32, 1) }];
+    const stored = [...epochParams(f), { epoch: f.epochs.at(-1)!.epoch + 1, maxTxSize: 16384, nonce: Buffer.alloc(32, 1) }];
     expect(withEpochs(f, stored, f.nonces).epochs).toEqual(f.epochs);
   });
 
   it('refuses a database that disagrees with the file', () => {
     const f = readNetworkFile('preprod');
     expect(() => withEpochs(f, [{ epoch: 260, maxTxSize: 16384, nonce: Buffer.alloc(32) }], f.nonces)).toThrow('epoch 260 in the database differs');
+  });
+
+  it('needs a watch list with addresses, policies and the height it reaches', () => {
+    const f = readNetworkFile('preprod');
+    const broken = (watch: object) => JSON.stringify({ ...f, watch: { ...f.watch, ...watch } });
+    expect(() => parseNetworkFile(JSON.stringify({ ...f, watch: undefined }))).toThrow('watch has no midnightHeight');
+    expect(() => parseNetworkFile(broken({ midnightHeight: undefined }))).toThrow('watch has no midnightHeight');
+    expect(() => parseNetworkFile(broken({ addresses: [] }))).toThrow('watch.addresses');
+    expect(() => parseNetworkFile(broken({ policies: ['ab'] }))).toThrow('watch.policies');
   });
 
   it('needs the nonce state from the last epoch, with its nonce', () => {

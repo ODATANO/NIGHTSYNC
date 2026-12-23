@@ -3,6 +3,8 @@ import { Bytes, Struct, Tuple } from 'scale-ts';
 
 /** Cardano addresses and minting policies whose outputs the Midnight node reads. */
 export interface WatchList {
+  /** The list holds everything watched from Midnight genesis to this block; unset when it is from one block only. */
+  midnightHeight?: number;
   addresses: string[]; // bech32, sorted
   policies: string[]; // hex, sorted
 }
@@ -32,6 +34,9 @@ const RPC_TIMEOUT_MS = 60_000;
 /** The Midnight node did not answer: no connection, no answer in time, an HTTP error or a body that is not JSON. */
 export class NodeUnreachableError extends Error {}
 
+/** The Midnight node has pruned the old block, or its state, that a list was asked for. */
+export class StatePrunedError extends Error {}
+
 interface RpcBody<T> { result?: T; error?: { message: string } }
 
 async function rpc<T>(rpcUrl: string, method: string, params: unknown[]): Promise<RpcBody<T>> {
@@ -54,6 +59,9 @@ async function stateCall(rpcUrl: string, method: string, at: string | undefined)
   if (body.error) {
     // A runtime without this API answers with "not found"; that part of the list is then empty.
     if (/not found/i.test(body.error.message)) return undefined;
+    if (/state already discarded/i.test(body.error.message)) {
+      throw new StatePrunedError(`${method}: the Midnight node has dropped the state of an old block`);
+    }
     throw new Error(`${method}: ${body.error.message}`);
   }
   return body.result;
@@ -112,28 +120,31 @@ export async function readWatchList(rpcUrl: string, at?: string): Promise<WatchL
 
 export async function midnightBlockHash(rpcUrl: string, height: number): Promise<string> {
   const body = await rpc<string | null>(rpcUrl, 'chain_getBlockHash', [height]);
-  if (!body.result) throw new Error(`Midnight block ${height} not found`);
+  if (!body.result) throw new StatePrunedError(`the Midnight node has no block ${height}`);
   return body.result;
 }
 
-async function bestHeight(rpcUrl: string): Promise<number> {
+export async function bestHeight(rpcUrl: string): Promise<number> {
   const body = await rpc<{ number: string }>(rpcUrl, 'chain_getHeader', []);
   if (!body.result) throw new Error(`chain_getHeader: ${body.error?.message ?? 'no result'}`);
   return Number.parseInt(body.result.number, 16);
 }
 
-// Union of the lists at Midnight genesis, every `step` blocks and the best block. The node asks about old
-// entries when it syncs old blocks. Sampling needs an archive node; a change undone within `step` blocks is missed.
-export async function historicWatchList(rpcUrl: string, step: number): Promise<WatchList> {
+// Union of `known`, the lists every `step` blocks after it, or from Midnight genesis on, and the best block's.
+// The node asks about old entries when it syncs old blocks. A change undone within `step` blocks is missed.
+export async function historicWatchList(rpcUrl: string, step: number, known?: WatchList): Promise<WatchList> {
   const best = await bestHeight(rpcUrl);
-  const lists: WatchList[] = [];
-  for (let h = 0; h < best; h += step) lists.push(await readWatchList(rpcUrl, await midnightBlockHash(rpcUrl, h)));
-  lists.push(await readWatchList(rpcUrl));
+  const lists: WatchList[] = known ? [known] : [];
+  for (let h = known?.midnightHeight ?? 0; h < best; h += step) lists.push(await readWatchList(rpcUrl, await midnightBlockHash(rpcUrl, h)));
+  lists.push({ ...(await readWatchList(rpcUrl)), midnightHeight: best });
   return mergeWatchLists(lists);
 }
 
+/** All entries of the lists, up to the greatest height one of them reaches. */
 export function mergeWatchLists(lists: WatchList[]): WatchList {
+  const heights = lists.flatMap((l) => l.midnightHeight ?? []);
   return {
+    ...(heights.length ? { midnightHeight: Math.max(...heights) } : {}),
     addresses: [...new Set(lists.flatMap((l) => l.addresses))].sort(),
     policies: [...new Set(lists.flatMap((l) => l.policies))].sort(),
   };

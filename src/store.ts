@@ -109,10 +109,10 @@ export class Store {
     });
   }
 
-  /** Empties the chain tables and forgets what was read from them. Epoch parameters and stake stay. */
+  /** Empties the chain tables and forgets what was read from them. Epoch parameters, stake and watch list stay. */
   async clearChain(c: PoolClient): Promise<void> {
     await c.query('TRUNCATE block, tx, tx_out, tx_in, multi_asset, ma_tx_out, datum, tx_metadata, nightsync_watched_utxo RESTART IDENTITY');
-    await c.query("DELETE FROM nightsync_state WHERE key IN ('watch_list', 'nonce_state', 'proposals_checked_from')");
+    await c.query("DELETE FROM nightsync_state WHERE key IN ('watch_list_added', 'nonce_state', 'proposals_checked_from')");
   }
 
   async inTransaction<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {

@@ -4,19 +4,36 @@
     "slot": 110334390,
     "id": "e49e3e72e7df7ca83abb3b90264083c396bf56d50a63f2a06becfefe67aa3b4c"
   },
+  "watch": {
+    "midnightHeight": 3955603,
+    "addresses": [
+      "addr_test1wp3fqhht7q4kqz5vtadn607p0kh0c7kask5javqyzk96uac8ua2lc",
+      "addr_test1wplxjzranravtp574s2wz00md7vz9rzpucu252je68u9a8qzjheng",
+      "addr_test1wpr4mvu8h2fzs23c06waldlc6t7jjlumvcz9qqzl8mfh25qw9zcjz",
+      "addr_test1wr4zpkfvylru9y3zahezf6vvfz7hlhf2pa4h9vxq70xwqzszre3qk",
+      "addr_test1wz76eeh439esrzt00h4m7kecd45e0ez43sfrw7lrajeze6qamp2sp"
+    ],
+    "policies": [
+      "62905eebf02b600a8c5f5b3d3fc17daefc7add85a92eb004158bae77",
+      "7e69087d98fac5869eac14e13dfb6f98228c41e638aa2a59d1f85e9c",
+      "bdace6f5897301896f7debbf5b386d6997e4558c12377be3ecb22ce8",
+      "d2dbff622e509dda256fedbd31ef6e9fd98ed49ad91d5c0e07f68af1",
+      "d962fc619efb2b904e5a8443838500ef2145452af117ab8f9cc3f97f"
+    ]
+  },
   "mithril": {
     "aggregator": "https://aggregator.release-preprod.api.mithril.network/aggregator",
     "genesisVerificationKey": "5b3132372c37332c3132342c3136312c362c3133372c3133312c3231332c3230372c3131372c3139382c38352c3137362c3139392c3136322c3234312c36382c3132332c3131392c3134352c31332c3233322c3234332c34392c3232392c322c3234392c3230352c3230352c33392c3233352c34345d"
   },
   "nonces": {
-    "epoch": 331,
-    "slot": 141685857,
-    "id": "c7a7de1a816eff8458aad68cec9f15108b17e7e67e2cb5392b4fdd8e19a69447",
-    "ancestor": "2ac7448dfff2d896d34eb730f123bf89bfff58e24f0dd823df5b8176784979e8",
-    "epochNonce": "09ec301bb1fa85334ad0a28e2064ca808c1c5e11900d2e5fe336d787eb7a9387",
-    "candidateNonce": "25d33c31279f55168b981a178db30e1f771e9c585130d4ee8f535ba4ad6ba58b",
-    "evolvingNonce": "08a180b124104cc13a9d8a1ac75b9cc500218b7876c1811dab53e7a440d44726",
-    "lastEpochLastAncestor": "90dabc54dd7b15078dbe32c1145ac9dd70d9815f94af94b716950e3120df89b5"
+    "epoch": 333,
+    "slot": 142323333,
+    "id": "f0c0b53e3a6d4d584c189bebb97d4a635457623c3980c5879fbc948fd9d9934e",
+    "ancestor": "4b22b1d7bb690b56a4bc50038a4fb67debc8db628028ad211c45226ef01f9b63",
+    "epochNonce": "70eee74c669ff7dcce5be12ba805dbe5b5f104b7d45c5a508c97d17d70fbee27",
+    "candidateNonce": "7629f71544002474dbb0f2cc215330f59f752bde9552f53d6db8a64e49afc1aa",
+    "evolvingNonce": "7629f71544002474dbb0f2cc215330f59f752bde9552f53d6db8a64e49afc1aa",
+    "lastEpochLastAncestor": "e5c4996f164829ab1038d0634eb075d595d369ae2b591d425fcb61152863f001"
   },
   "epochs": [
     { "epoch": 259, "maxTxSize": 16384, "nonce": "52ac1eabc84e104980527b75795787ffc553d2e1783800729b1f529cb852439b" },
@@ -91,6 +108,8 @@
     { "epoch": 328, "maxTxSize": 16384, "nonce": "c49eb66511eb26030bd6b8cb42462cb85a8d33460dc0473dc66237f55f3feb96" },
     { "epoch": 329, "maxTxSize": 16384, "nonce": "ec21f84ba48149906d10a0ad26a1f1c790d62c8eb215d66ab2479ceffbeef49f" },
     { "epoch": 330, "maxTxSize": 16384, "nonce": "eddebe29882e084c1fc30d83d0bec0af8a9d7f9181ec0f06d74cc05adba38039" },
-    { "epoch": 331, "maxTxSize": 16384, "nonce": "09ec301bb1fa85334ad0a28e2064ca808c1c5e11900d2e5fe336d787eb7a9387" }
+    { "epoch": 331, "maxTxSize": 16384, "nonce": "09ec301bb1fa85334ad0a28e2064ca808c1c5e11900d2e5fe336d787eb7a9387" },
+    { "epoch": 332, "maxTxSize": 16384, "nonce": "6796933507b7d336366c7cdf58515b7fa818a5f15c31c5b4e6f4b311f2cc1e3b" },
+    { "epoch": 333, "maxTxSize": 16384, "nonce": "70eee74c669ff7dcce5be12ba805dbe5b5f104b7d45c5a508c97d17d70fbee27" }
   ]
 }

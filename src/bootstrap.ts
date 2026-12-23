@@ -3,7 +3,8 @@ import { log } from './log';
 import { MithrilApi, mithrilStake, newestMithrilStakeEpoch } from './mithril';
 import { checkStoredEpochs, epochParams, NetworkFile } from './network';
 import { Store } from './store';
-import { CHECKPOINT_KEY, START_KEY } from './sync';
+import { CHECKPOINT_KEY, START_KEY, WATCH_KEY } from './sync';
+import { mergeWatchLists, WatchList } from './watch';
 
 /** The Store calls bootstrap makes. */
 export type BootstrapStore = Pick<Store,
@@ -33,13 +34,18 @@ export function startToSave(saved: string | undefined, hasBlocks: boolean, file:
   return hasBlocks ? undefined : file;
 }
 
-// Fills the database from a network file and Mithril: start point, nonces and maxTxSize, the nonce state
-// sync computes later nonces from, stake per pool. Stored epochs stay. A stored nonce or maxTxSize that
-// differs from the file stops it before anything is written.
+// Fills the database from a network file and Mithril: start point, watch list, nonces, maxTxSize, a nonce state
+// and stake. What is stored stays, and the watch list only goes into a database without blocks. A stored
+// nonce or maxTxSize that differs from the file stops it before anything is written.
 export async function bootstrap(store: BootstrapStore, net: NetworkFile, mithril: MithrilApi): Promise<{ stakeEpochs: number[] }> {
-  const start = startToSave(await store.getState(START_KEY), (await store.tip()) !== undefined, net.start);
+  const hasBlocks = (await store.tip()) !== undefined;
+  const start = startToSave(await store.getState(START_KEY), hasBlocks, net.start);
   checkStoredEpochs(net, await store.epochParams());
   if (start) await store.setState(START_KEY, JSON.stringify(start));
+  if (!hasBlocks) {
+    const saved = await store.getState(WATCH_KEY);
+    await store.setState(WATCH_KEY, JSON.stringify(mergeWatchLists(saved ? [JSON.parse(saved) as WatchList, net.watch] : [net.watch])));
+  }
   await store.setState(CHECKPOINT_KEY, JSON.stringify(net.nonces));
 
   const haveParams = await store.epochParamEpochs();

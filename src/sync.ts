@@ -12,9 +12,12 @@ import { log } from './log';
 import { evolveBlocks, nonceBlock, NonceState, NonceStateJson, nonceStateJson, parseNonceState, sameNonces } from './nonce';
 import { buildRows, outsideReferences, Watch } from './rows';
 import { EpochParam, StakeEntry, Store } from './store';
-import { historicWatchList, newEntries, NodeUnreachableError, readWatchList, WatchList } from './watch';
+import { bestHeight, historicWatchList, mergeWatchLists, newEntries, NodeUnreachableError, readWatchList, StatePrunedError, WatchList } from './watch';
 
-const WATCH_KEY = 'watch_list';
+/** The watch list of the stored rows; in a database without blocks, what the first sync starts with. */
+export const WATCH_KEY = 'watch_list';
+/** Entries the node watches and the stored rows lack; a rebuild adds them to the watch list. */
+const WATCH_ADDED_KEY = 'watch_list_added';
 export const START_KEY = 'start_point';
 const NONCE_KEY = 'nonce_state';
 export const CHECKPOINT_KEY = 'nonce_checkpoint';
@@ -40,13 +43,15 @@ export function startPoint(fromEnv: Point | undefined, saved: string | undefined
   return saved ? (JSON.parse(saved) as Point) : undefined;
 }
 
-// Empties the chain tables for a sync from the start point again. Epoch parameters and stake stay.
+// Empties the chain tables for a sync from the start point again. Epoch parameters, stake and watch list stay.
 // The start point is saved first, so the next sync finds it without the environment.
 export async function rebuild(store: Store, fromEnv: Point | undefined): Promise<Point> {
   const start = startPoint(fromEnv, await store.getState(START_KEY));
   if (!start) throw new Error('no start point saved; set NIGHTSYNC_START_SLOT and NIGHTSYNC_START_HASH');
   await store.inTransaction(async (c) => {
     await store.setState(START_KEY, JSON.stringify(start), c);
+    const [saved, added] = [await store.getState(WATCH_KEY), await store.getState(WATCH_ADDED_KEY)];
+    if (saved && added) await store.setState(WATCH_KEY, JSON.stringify(mergeWatchLists([JSON.parse(saved), JSON.parse(added)])), c);
     await store.clearChain(c);
   });
   return start;
@@ -67,35 +72,77 @@ async function slotClock(ctx: InteractionContext): Promise<SlotClock> {
   return new SlotClock(new Date(start).getTime(), await q.eraSummaries());
 }
 
-/** The stored watch list, or the one over the node's whole history on an empty database. Refuses to go on when the node now watches more. */
-export async function settleWatchList(store: Store, rpc: string, empty: boolean, step: number): Promise<WatchList> {
+/** The Store calls the watch list needs. */
+export type WatchStore = Pick<Store, 'getState' | 'setState'>;
+
+/** The stored watch list. An empty database first adds what the node watched since; one with blocks refuses to go on when the node watches more. */
+export async function settleWatchList(store: WatchStore, rpc: string, empty: boolean, step: number): Promise<WatchList> {
   const saved = await store.getState(WATCH_KEY);
-  if (!saved) {
-    if (!empty) throw new Error('the database holds blocks but no watch list; run nightsync rebuild');
-    const all = await historicWatchList(rpc, step);
-    await store.setState(WATCH_KEY, JSON.stringify(all));
-    return all;
+  const known = saved ? (JSON.parse(saved) as WatchList) : undefined;
+  if (empty) {
+    const list = await firstWatchList(known, rpc, step);
+    await store.setState(WATCH_KEY, JSON.stringify(list));
+    return list;
   }
-  const known = JSON.parse(saved) as WatchList;
-  await checkWatchList(known, rpc);
-  return known;
+  if (!known) throw new Error('the database holds blocks but no watch list; run nightsync rebuild');
+  return checkWatchList(store, known, rpc, step);
 }
 
-/** Throws when the node now watches more than `known`. An unreachable node only gives a warning; the next check tries again. */
-export async function checkWatchList(known: WatchList, rpc: string): Promise<void> {
-  let current: WatchList;
+/** `known` and what the node watched after it. Without `known` it needs an archive node; with it, the node may be pruned or not run yet. */
+async function firstWatchList(known: WatchList | undefined, rpc: string, step: number): Promise<WatchList> {
+  if (known) {
+    try {
+      await bestHeight(rpc);
+    } catch (e) {
+      if (!(e instanceof NodeUnreachableError)) throw e;
+      log.warn('watch list not read, starting with the stored one', { midnightHeight: known.midnightHeight, error: e.message });
+      return known;
+    }
+  }
+  // A node that answered once is running, so a failure from here on ends the process and the next start tries again.
   try {
-    current = await readWatchList(rpc);
+    return await historicWatchList(rpc, step, known);
+  } catch (e) {
+    if (known && e instanceof StatePrunedError) {
+      log.warn('watch list read at the newest block only, the Midnight node has no older state', { listHeight: known.midnightHeight });
+      return mergeWatchLists([known, await readWatchList(rpc)]);
+    }
+    if (e instanceof StatePrunedError) throw new Error(`${e.message}; run nightsync bootstrap first, or use an archive node`);
+    throw e;
+  }
+}
+
+/** `known` and what the node watched after it, or only what it watches now when it has no older state. */
+async function laterWatchList(known: WatchList, rpc: string, step: number): Promise<WatchList> {
+  if (known.midnightHeight !== undefined) {
+    try {
+      return await historicWatchList(rpc, step, known);
+    } catch (e) {
+      if (!(e instanceof StatePrunedError)) throw e;
+    }
+  }
+  return mergeWatchLists([known, await readWatchList(rpc)]);
+}
+
+// Returns `known` with the height it now reaches. Throws when the node watched more, and again on every later
+// check until a rebuild. An unreachable node only gives a warning; the next check starts at the same height.
+export async function checkWatchList(store: WatchStore, known: WatchList, rpc: string, step: number): Promise<WatchList> {
+  let next = known;
+  try {
+    next = await laterWatchList(known, rpc, step);
   } catch (e) {
     if (!(e instanceof NodeUnreachableError)) throw e;
-    log.warn('watch list not read, going on with the stored one', { error: e.message });
-    return;
+    log.warn('watch list not read, the next check tries again', { error: e.message });
   }
-  const added = newEntries(known, current);
+  const before = await store.getState(WATCH_ADDED_KEY);
+  const added = mergeWatchLists([newEntries(known, next), ...(before ? [JSON.parse(before) as WatchList] : [])]);
   if (added.addresses.length || added.policies.length) {
     // Rows of the new entries reach back to before the current tip; only a rebuild from the start has them.
+    await store.setState(WATCH_ADDED_KEY, JSON.stringify(added));
     throw new Error(`the Midnight node now watches more than this database holds; run nightsync rebuild: ${JSON.stringify(added)}`);
   }
+  if (next.midnightHeight !== known.midnightHeight) await store.setState(WATCH_KEY, JSON.stringify(next));
+  return next;
 }
 
 /** The stake without proposal deposits, or nothing and an error line when the deposits do not fit it. */
@@ -377,7 +424,7 @@ export class Sync {
     }
     if (Date.now() - this.lastWatchCheck > WATCH_RECHECK_MS) {
       this.lastWatchCheck = Date.now();
-      await checkWatchList(this.watchList, this.cfg.midnightRpc);
+      this.watchList = await checkWatchList(this.store, this.watchList, this.cfg.midnightRpc, this.cfg.watchStep);
     }
   }
 

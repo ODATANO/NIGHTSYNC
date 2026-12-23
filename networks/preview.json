@@ -4,19 +4,36 @@
     "slot": 99496584,
     "id": "cea2fb957a99a28f3b1a6b5052b6dfe897c1724503ee82b2890c084ab62ff009"
   },
+  "watch": {
+    "midnightHeight": 663317,
+    "addresses": [
+      "addr_test1wplxjzranravtp574s2wz00md7vz9rzpucu252je68u9a8qzjheng",
+      "addr_test1wptcy7h9rmkhdnhn3jvm6tuhehcq2hhhzntvn00nq79ph8c44v43j",
+      "addr_test1wz5ax0hjvhx2uqef8sqrxnmfywd37hea4truhqxu4yxp9hsvggkfm",
+      "addr_test1wzga9g4tw69twfvpjynyvdyzvpf5f0e88v6hnu9eh9qgdnqaw66xk",
+      "addr_test1wzy47zdsq22pg9l48c5v0f835ljdjzkz47sa5za9cehcejcw28k2d"
+    ],
+    "policies": [
+      "24dccfce2576ae6fa7149bc485850656ae6faf9f4158891316773a78",
+      "57827ae51eed76cef38c99bd2f97cdf0055ef714d6c9bdf3078a1b9f",
+      "7e69087d98fac5869eac14e13dfb6f98228c41e638aa2a59d1f85e9c",
+      "895f09b002941417f53e28c7a4f1a7e4d90ac2afa1da0ba5c66f8ccb",
+      "d2dbff622e509dda256fedbd31ef6e9fd98ed49ad91d5c0e07f68af1"
+    ]
+  },
   "mithril": {
     "aggregator": "https://aggregator.pre-release-preview.api.mithril.network/aggregator",
     "genesisVerificationKey": "5b3132372c37332c3132342c3136312c362c3133372c3133312c3231332c3230372c3131372c3139382c38352c3137362c3139392c3136322c3234312c36382c3132332c3131392c3134352c31332c3233322c3234332c34392c3232392c322c3234392c3230352c3230352c33392c3233352c34345d"
   },
   "nonces": {
-    "epoch": 1512,
-    "slot": 130712979,
-    "id": "ca1defc8a170b5e187d728b81fc2900f27960274ea500880426ca6a10e61a5c5",
-    "ancestor": "2782e1d8ddcbba47886dcd50213b91a853bf5217ba83c49edabf9de5bfd7834b",
-    "epochNonce": "1e30ddc2ba356ccd78576321cbec2040f396c20c3bb676138f4709e9fbe7067b",
-    "candidateNonce": "feb7edb95e2a869e701ea0355b52f527d90cbfedb0e628182b0eaaeb58c869b2",
-    "evolvingNonce": "1c29141e7d4f76a1597e1a38bf7a26cfc74774c63a28dabb6bf6dcff30a5f109",
-    "lastEpochLastAncestor": "f67cc7429f691619c0b8045c7bc9f0a7d315fe2ddad81cff1925bbfccdf500c7"
+    "epoch": 1520,
+    "slot": 131350138,
+    "id": "8f3580be15b185939228bb34da91d5615dbd78b6544f7df67435d2ba0a024e2b",
+    "ancestor": "c01307eae0b9c8e1465eb1aef45da126cfee1b5b727ef14fce2fd7d5e259ca9a",
+    "epochNonce": "24a78b7626f359e9306e82c1fdc1ddcae96f4cd378a555a219dc94ecf2951eeb",
+    "candidateNonce": "129b3a0c16fd79e8381a81cc323315cdadb03d0615b9f3bea8400074f81d5000",
+    "evolvingNonce": "129b3a0c16fd79e8381a81cc323315cdadb03d0615b9f3bea8400074f81d5000",
+    "lastEpochLastAncestor": "53f0099bb2988b958bf6aa69c88e3d0191646bcb95f914a010afd761e35e397e"
   },
   "epochs": [
     { "epoch": 1151, "maxTxSize": 16384, "nonce": "20e1a50c1d9d258aa4caa441a9678afe7a054ecffc0cbfdf7b814af818a39508" },
@@ -380,6 +397,14 @@
     { "epoch": 1509, "maxTxSize": 16384, "nonce": "51485d9c07955f8cdb739868f0a6843ab9c8694839c1b98ddcdda88eb4b0990b" },
     { "epoch": 1510, "maxTxSize": 16384, "nonce": "b10dc655b8466cda26f7c1d26346b3921d3afecb9365a62427db3a337602f72c" },
     { "epoch": 1511, "maxTxSize": 16384, "nonce": "4aad60b91a2dfe0a86d0e860f53391b4add940fb642e5b490e801a4c9866815a" },
-    { "epoch": 1512, "maxTxSize": 16384, "nonce": "1e30ddc2ba356ccd78576321cbec2040f396c20c3bb676138f4709e9fbe7067b" }
+    { "epoch": 1512, "maxTxSize": 16384, "nonce": "1e30ddc2ba356ccd78576321cbec2040f396c20c3bb676138f4709e9fbe7067b" },
+    { "epoch": 1513, "maxTxSize": 16384, "nonce": "f1fc12c935c0e4222b4b159fb8f52fa4557a7c44c9c94a5d5a4284476166592f" },
+    { "epoch": 1514, "maxTxSize": 16384, "nonce": "9c53594e2c1c4d3c578215902e8f593b008db0a5c1ad08d9ccb42daf970be739" },
+    { "epoch": 1515, "maxTxSize": 16384, "nonce": "e2215b063944d2aed889d5248cd1a427e6c1f1efe7e7817a27994ab2212df4bf" },
+    { "epoch": 1516, "maxTxSize": 16384, "nonce": "8e77adb97b97abd5c81ee458c1968c7d59854c1a27a93d149b25c96205b8211b" },
+    { "epoch": 1517, "maxTxSize": 16384, "nonce": "babcc8a72a69f1a94bd269c481bb481635c4fb675a35d0c6ab3ba2bc14b0be2c" },
+    { "epoch": 1518, "maxTxSize": 16384, "nonce": "359d0d668917a5cf1a671e2b4bdb0c9e61fdb51f965a3f9453fb0f2127f14819" },
+    { "epoch": 1519, "maxTxSize": 16384, "nonce": "33ec4ad98e34351a0c7b5ae86e0d1dbbc9e1180b91d38719e82987bb85dde03b" },
+    { "epoch": 1520, "maxTxSize": 16384, "nonce": "24a78b7626f359e9306e82c1fdc1ddcae96f4cd378a555a219dc94ecf2951eeb" }
   ]
 }

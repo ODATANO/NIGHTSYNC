@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- The network files carry the watch list, and `bootstrap` stores it. An empty database no longer needs a synced Midnight archive node: the node can be new, pruned or not running yet.
+- The first sync adds what the node watched after `midnightHeight` of the stored list.
+- `network-file` extends the watch list to the Midnight node's best block and needs `NIGHTSYNC_MIDNIGHT_RPC`.
+- The check at the tip reads the watch list across all Midnight blocks since the last check, not only at the newest one.
+- A sync that stopped on a new watch list entry stays stopped until `rebuild`, which keeps the watch list and adds the new entries.
+- Network files with the epochs up to mainnet 675, preprod 333 and preview 1520.
+- README: why the btree on `tx_out.address` cannot be built on a full db-sync database.
+
 ## 0.2.0
 
 - Catching up is about seven times faster on mainnet. Inputs are matched against the new table `nightsync_watched_utxo` of unspent watched outputs, not each looked up in `tx`.

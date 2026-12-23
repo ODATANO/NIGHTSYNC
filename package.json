@@ -1,6 +1,6 @@
 {
   "name": "@odatano/nightsync",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Fills a cardano-db-sync shaped Postgres from Ogmios with only the rows a Midnight node reads",
   "license": "Apache-2.0",
   "author": "Max Weber <max@maxalexweber.de>",

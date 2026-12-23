@@ -1,8 +1,10 @@
 import { createServer, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { EpochParam } from '../src/store';
-import { carriedMaxTxSize, carryProblem, checkWatchList, newEpochParams, SizeHistory, startPoint, tipHealth } from '../src/sync';
+import type { PoolClient } from 'pg';
+import type { EpochParam, Store } from '../src/store';
+import { carriedMaxTxSize, carryProblem, checkWatchList, newEpochParams, rebuild, settleWatchList, SizeHistory, startPoint, START_KEY, tipHealth, WATCH_KEY } from '../src/sync';
+import type { WatchList } from '../src/watch';
 
 describe('tip health', () => {
   const now = new Date('2026-11-30T12:00:00Z');
@@ -37,8 +39,17 @@ describe('start point', () => {
   });
 });
 
+// The state rows of the database, in memory.
+class MemoryState {
+  state = new Map<string, string>();
+  getState = async (key: string) => this.state.get(key);
+  setState = async (key: string, value: string) => { this.state.set(key, value); };
+  list = () => JSON.parse(this.state.get(WATCH_KEY)!) as WatchList;
+}
+
 describe('watch list check', () => {
   const known = { addresses: [], policies: [] };
+  const store = new MemoryState();
   let server: Server;
   let url = '';
   let answer: (res: ServerResponse) => void = () => {};
@@ -55,21 +66,161 @@ describe('watch list check', () => {
 
   it('goes on when the node answers with an HTTP error', async () => {
     answer = (res) => { res.statusCode = 503; res.end('busy'); };
-    await expect(checkWatchList(known, url)).resolves.toBeUndefined();
+    await expect(checkWatchList(store, known, url, 1000)).resolves.toEqual(known);
   });
 
   it('goes on when nothing listens', async () => {
-    await expect(checkWatchList(known, 'http://127.0.0.1:1')).resolves.toBeUndefined();
+    await expect(checkWatchList(store, known, 'http://127.0.0.1:1', 1000)).resolves.toEqual(known);
   });
 
   it('goes on when the runtime lacks the APIs', async () => {
     answer = rpcError('Method not found');
-    await expect(checkWatchList(known, url)).resolves.toBeUndefined();
+    await expect(checkWatchList(store, known, url, 1000)).resolves.toEqual(known);
   });
 
   it('stops on any other error of the node', async () => {
     answer = rpcError('Execution failed');
-    await expect(checkWatchList(known, url)).rejects.toThrow('Execution failed');
+    await expect(checkWatchList(store, known, url, 1000)).rejects.toThrow('Execution failed');
+  });
+});
+
+// The answer of midnight-node 2.1.300 with --state-pruning 16.
+const PRUNED = 'Client error: UnknownBlock: State already discarded for 0x512241d68584a40d87e3e0e8a89f4591ad195c3a5e2d343c02235092c80cb381';
+
+describe('stored watch list', () => {
+  const POLICY = '7e69087d98fac5869eac14e13dfb6f98228c41e638aa2a59d1f85e9c';
+  const NEW_POLICY = 'ab'.repeat(28);
+  const stored: WatchList = { midnightHeight: 4000, addresses: ['addr1stored'], policies: [POLICY] };
+  let server: Server;
+  let url = '';
+  let best = 0;
+  let pruned = false;
+  /** The council policy the node reports from a height on. */
+  let council: { from: number; policy: string }[] = [];
+  let asked: number[] = [];
+  /** The height whose state the node fails to answer for. */
+  let failsAt: number | undefined;
+
+  beforeAll(async () => {
+    server = createServer(async (req, res) => {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { method, params } = JSON.parse(body) as { method: string; params: (string | number)[] };
+      const reply = (answer: object) => res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, ...answer }));
+      if (method === 'chain_getHeader') return reply({ result: { number: `0x${best.toString(16)}` } });
+      if (method === 'chain_getBlockHash') return reply({ result: `0x${params[0]}` });
+      if (params[0] !== 'FederatedAuthorityObservationApi_get_council_policy_id') return reply({ error: { code: 1, message: 'Exported method is not found' } });
+      const at = params[2] === undefined ? best : Number(String(params[2]).slice(2));
+      if (at === failsAt) { res.statusCode = 503; return res.end('busy'); }
+      if (pruned && at !== best) return reply({ error: { code: 4003, message: PRUNED } });
+      asked.push(at);
+      reply({ result: `0x${council.filter((c) => c.from <= at).at(-1)!.policy}` });
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((done) => server.close(() => done())));
+
+  const node = (n: { best: number; pruned?: boolean; failsAt?: number; council: { from: number; policy: string }[] }) => {
+    ({ best, council, failsAt } = n);
+    pruned = n.pruned ?? false;
+    asked = [];
+  };
+  const bootstrapped = () => {
+    const s = new MemoryState();
+    s.state.set(WATCH_KEY, JSON.stringify(stored));
+    return s;
+  };
+  const DOWN = 'http://127.0.0.1:1';
+  const settle = (s: MemoryState, rpc = url) => settleWatchList(s, rpc, true, 1000);
+  /** The start of sync on a database with blocks. */
+  const resume = (s: MemoryState, rpc = url) => settleWatchList(s, rpc, false, 1000);
+  const rebuilt = async (s: MemoryState) => {
+    s.state.set(START_KEY, JSON.stringify({ slot: 1, id: 'aa' }));
+    const store = { ...s, inTransaction: async (fn: (c: PoolClient) => Promise<unknown>) => fn({} as PoolClient), clearChain: async () => { s.state.delete('watch_list_added'); } };
+    await rebuild(store as unknown as Store, undefined);
+  };
+
+  it('starts with the stored list while no node runs', async () => {
+    await expect(settle(bootstrapped(), DOWN)).resolves.toEqual(stored);
+  });
+
+  it('does not start with the stored list when a running node fails in between', async () => {
+    node({ best: 6500, failsAt: 5000, council: [{ from: 0, policy: POLICY }, { from: 4000, policy: NEW_POLICY }] });
+    const s = bootstrapped();
+    await expect(settle(s)).rejects.toThrow('HTTP 503');
+    expect(s.list()).toEqual(stored);
+  });
+
+  it('starts with the stored list while the node is still behind it', async () => {
+    node({ best: 0, council: [{ from: 0, policy: POLICY }] });
+    await expect(settle(bootstrapped())).resolves.toEqual(stored);
+  });
+
+  it('adds what the node watched after the stored list, also what is gone again', async () => {
+    node({ best: 6500, council: [{ from: 0, policy: POLICY }, { from: 4500, policy: NEW_POLICY }, { from: 5500, policy: POLICY }] });
+    const s = bootstrapped();
+    await settle(s);
+    expect(s.list()).toEqual({ midnightHeight: 6500, addresses: ['addr1stored'], policies: [POLICY, NEW_POLICY] });
+    expect(asked).toEqual([4000, 5000, 6000, 6500]);
+  });
+
+  it('reads only the newest block of a node without old state, and keeps the height', async () => {
+    node({ best: 6500, pruned: true, council: [{ from: 0, policy: POLICY }, { from: 6500, policy: NEW_POLICY }] });
+    await expect(settle(bootstrapped())).resolves.toEqual({ midnightHeight: 4000, addresses: ['addr1stored'], policies: [POLICY, NEW_POLICY] });
+  });
+
+  it('needs the whole history without a stored list', async () => {
+    node({ best: 2500, council: [{ from: 0, policy: POLICY }] });
+    await expect(settle(new MemoryState())).resolves.toEqual({ midnightHeight: 2500, addresses: [], policies: [POLICY] });
+    expect(asked).toEqual([0, 1000, 2000, 2500]);
+    node({ best: 2500, pruned: true, council: [{ from: 0, policy: POLICY }] });
+    await expect(settle(new MemoryState())).rejects.toThrow('run nightsync bootstrap first, or use an archive node');
+    await expect(settle(new MemoryState(), DOWN)).rejects.toThrow('Midnight node chain_getHeader');
+  });
+
+  it('finds what the node watched between two checks, and saves how far it looked', async () => {
+    const s = bootstrapped();
+    node({ best: 6500, council: [{ from: 0, policy: POLICY }] });
+    await expect(resume(s)).resolves.toEqual({ ...stored, midnightHeight: 6500 });
+    expect(s.list().midnightHeight).toBe(6500);
+    node({ best: 9000, council: [{ from: 0, policy: POLICY }, { from: 7000, policy: NEW_POLICY }, { from: 8000, policy: POLICY }] });
+    await expect(resume(s)).rejects.toThrow(NEW_POLICY);
+    expect(asked).toEqual([6500, 7500, 8500, 9000]);
+    expect(s.list()).toEqual({ ...stored, midnightHeight: 6500 });
+  });
+
+  it('checks again from the same height after the node failed', async () => {
+    const s = bootstrapped();
+    node({ best: 6500, failsAt: 6000, council: [{ from: 0, policy: POLICY }] });
+    await expect(resume(s)).resolves.toEqual(stored);
+    expect(s.list()).toEqual(stored);
+  });
+
+  it('checks a node without old state, or a list without a height, at the newest block only', async () => {
+    node({ best: 6500, pruned: true, council: [{ from: 0, policy: POLICY }] });
+    await expect(resume(bootstrapped())).resolves.toEqual(stored);
+    node({ best: 6500, council: [{ from: 0, policy: POLICY }] });
+    const s = new MemoryState();
+    s.state.set(WATCH_KEY, JSON.stringify({ addresses: [], policies: [POLICY] }));
+    await expect(resume(s)).resolves.toEqual({ addresses: [], policies: [POLICY] });
+    expect(asked).toEqual([6500]);
+  });
+
+  it('stays stopped until a rebuild, which adds every entry found by then', async () => {
+    const LATER_POLICY = 'cd'.repeat(28);
+    const s = bootstrapped();
+    node({ best: 6500, pruned: true, council: [{ from: 0, policy: NEW_POLICY }] });
+    await expect(resume(s)).rejects.toThrow('run nightsync rebuild');
+    node({ best: 7500, pruned: true, council: [{ from: 0, policy: LATER_POLICY }] });
+    await expect(resume(s)).rejects.toThrow('run nightsync rebuild');
+    node({ best: 8500, pruned: true, council: [{ from: 0, policy: POLICY }] });
+    await expect(resume(s)).rejects.toThrow('run nightsync rebuild');
+    await expect(resume(s, DOWN)).rejects.toThrow('run nightsync rebuild');
+    expect(s.list()).toEqual(stored);
+    await rebuilt(s);
+    await expect(settle(s, DOWN)).resolves.toEqual({ ...stored, policies: [POLICY, NEW_POLICY, LATER_POLICY] });
+    await expect(resume(s, DOWN)).resolves.toMatchObject({ midnightHeight: 4000 });
   });
 });
 

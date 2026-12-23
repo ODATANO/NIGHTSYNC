@@ -3,7 +3,7 @@ import { bootstrap, BootstrapStore, epochsWithoutStake, missingEpochs, startToSa
 import type { MithrilApi } from '../src/mithril';
 import { epochParams, readNetworkFile } from '../src/network';
 import type { EpochParam, StakeEntry } from '../src/store';
-import { CHECKPOINT_KEY, START_KEY } from '../src/sync';
+import { CHECKPOINT_KEY, START_KEY, WATCH_KEY } from '../src/sync';
 
 const POOL = 'pool107k26e3wrqxwghju2py40ngngx2qcu48ppeg7lk0cm35jl2aenx';
 
@@ -41,10 +41,11 @@ const first = net.epochs[0]!.epoch;
 const last = net.epochs.at(-1)!.epoch;
 
 describe('bootstrap', () => {
-  it('fills an empty database: start point, every nonce, the nonce state, stake up to the newest Mithril epoch', async () => {
+  it('fills an empty database: start point, watch list, every nonce, the nonce state, stake up to the newest Mithril epoch', async () => {
     const store = new MemoryStore();
     const r = await bootstrap(store, net, mithril(last - 1));
     expect(JSON.parse(store.state.get(START_KEY)!)).toEqual(net.start);
+    expect(JSON.parse(store.state.get(WATCH_KEY)!)).toEqual(net.watch);
     expect(JSON.parse(store.state.get(CHECKPOINT_KEY)!)).toEqual(net.nonces);
     expect(store.params.size).toBe(net.epochs.length);
     expect(r.stakeEpochs).toEqual(missingEpochs(first, last + 1, new Set()));
@@ -74,10 +75,18 @@ describe('bootstrap', () => {
     expect(otherStart.writes).toEqual([]);
   });
 
-  it('keeps the start point of a database that already holds blocks', async () => {
+  it('adds the file to a watch list stored before the first block', async () => {
+    const store = new MemoryStore();
+    store.state.set(WATCH_KEY, JSON.stringify({ addresses: ['addr_test1x'], policies: [] }));
+    await bootstrap(store, net, mithril(last - 1));
+    expect(JSON.parse(store.state.get(WATCH_KEY)!)).toEqual({ ...net.watch, addresses: [...net.watch.addresses, 'addr_test1x'].sort() });
+  });
+
+  it('keeps the start point and the watch list of a database that already holds blocks', async () => {
     const store = new MemoryStore(true);
     await bootstrap(store, net, mithril(last - 1));
     expect(store.state.has(START_KEY)).toBe(false);
+    expect(store.state.has(WATCH_KEY)).toBe(false);
     expect(store.state.has(CHECKPOINT_KEY)).toBe(true);
   });
 });

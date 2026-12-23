@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import type { Point } from '@cardano-ogmios/schema';
 import { NonceStateJson, parseNonceState } from './nonce';
 import type { EpochParam } from './store';
+import type { WatchList } from './watch';
 
-/** What a network needs to start without db-sync: start point, Mithril aggregator, the epoch nonces and a nonce state. */
+/** What a network needs to start without db-sync: start point, watch list, Mithril aggregator, the epoch nonces and a nonce state. */
 export interface NetworkFile {
   network: string;
   start: Point;
+  watch: WatchList & { midnightHeight: number };
   mithril: { aggregator: string; genesisVerificationKey: string };
   /** The node's nonce state after a block in the last epoch; sync computes the later epochs from it. */
   nonces: NonceStateJson;
@@ -17,6 +19,8 @@ export interface NetworkFile {
 export const NETWORKS_DIR = join(__dirname, '..', 'networks');
 
 const HEX32 = /^[0-9a-f]{64}$/;
+const HEX28 = /^[0-9a-f]{56}$/;
+const ADDRESS = /^addr(_test)?1[02-9ac-hj-np-z]+$/;
 
 /** Checks the layout and that the epochs follow each other without a gap. */
 export function parseNetworkFile(text: string): NetworkFile {
@@ -24,6 +28,9 @@ export function parseNetworkFile(text: string): NetworkFile {
   const fail = (what: string): never => { throw new Error(`network file ${f?.network ?? '?'}: ${what}`); };
   if (typeof f.network !== 'string' || !f.network) fail('no network name');
   if (!Number.isSafeInteger(f.start?.slot) || !HEX32.test(f.start?.id ?? '')) fail('start needs slot and a 32-byte hex id');
+  if (!Number.isSafeInteger(f.watch?.midnightHeight)) fail('watch has no midnightHeight');
+  if (!f.watch.addresses?.length || !f.watch.addresses.every((a) => ADDRESS.test(a))) fail('watch.addresses are not bech32 addresses');
+  if (!f.watch.policies?.length || !f.watch.policies.every((p) => HEX28.test(p))) fail('watch.policies are not 28-byte hex ids');
   if (!/^https:\/\//.test(f.mithril?.aggregator ?? '')) fail('mithril.aggregator is not an https URL');
   if (!/^[0-9a-f]+$/.test(f.mithril?.genesisVerificationKey ?? '')) fail('mithril.genesisVerificationKey is not hex');
   if (!Array.isArray(f.epochs) || !f.epochs.length) fail('no epochs');
@@ -75,7 +82,7 @@ export function withEpochs(f: NetworkFile, stored: EpochParam[], nonces: NonceSt
 
 /** The file as written to networks/: one line per epoch. */
 export function networkFileText(f: NetworkFile): string {
-  const head = JSON.stringify({ network: f.network, start: f.start, mithril: f.mithril, nonces: f.nonces }, null, 2).slice(0, -2);
+  const head = JSON.stringify({ network: f.network, start: f.start, watch: f.watch, mithril: f.mithril, nonces: f.nonces }, null, 2).slice(0, -2);
   const lines = f.epochs.map((e) => `    { "epoch": ${e.epoch}, "maxTxSize": ${e.maxTxSize}, "nonce": "${e.nonce}" }`);
   return `${head},\n  "epochs": [\n${lines.join(',\n')}\n  ]\n}\n`;
 }

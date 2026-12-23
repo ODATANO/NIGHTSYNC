@@ -14,9 +14,10 @@ import { historicWatchList } from './watch';
 
 const USAGE = `usage:
   nightsync sync                                  follow the chain into the database
-  nightsync bootstrap <network>    load start point and nonces from networks/<network>.json and stake from Mithril
-  nightsync network-file <network> print networks/<network>.json with the newer epochs of this database
-                                   and the node's nonce state 50 blocks below its newest; needs NIGHTSYNC_OGMIOS_URL
+  nightsync bootstrap <network>    load start point, watch list and nonces from networks/<network>.json and stake from Mithril
+  nightsync network-file <network> print networks/<network>.json with the newer epochs of this database, the node's nonce
+                                   state 50 blocks below its newest and the watch list up to the Midnight node's best block;
+                                   needs NIGHTSYNC_OGMIOS_URL and NIGHTSYNC_MIDNIGHT_RPC
   nightsync watch-list        print what the Midnight node watched over its history
   nightsync start-query       print SQL that finds the start point in a db-sync database
   nightsync import-epochs <file>   load nonces, maxTxSize and stake written by sql/export-epochs.sql
@@ -51,7 +52,8 @@ async function main(argv: string[]): Promise<void> {
       { connection: ogmiosConnection(requireEnv('NIGHTSYNC_OGMIOS_URL')) },
     );
     const nonces = await nonceStateNearTip(store, context);
-    const text = networkFileText(withEpochs(net, await store.epochParams(), nonceStateJson(nonces)));
+    const watch = await historicWatchList(requireEnv('NIGHTSYNC_MIDNIGHT_RPC'), Number(process.env.NIGHTSYNC_WATCH_STEP ?? 2000), net.watch);
+    const text = networkFileText({ ...withEpochs(net, await store.epochParams(), nonceStateJson(nonces)), watch: { ...net.watch, ...watch } });
     parseNetworkFile(text);
     process.stdout.write(text);
     context.socket.close();

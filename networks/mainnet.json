@@ -4,19 +4,36 @@
     "slot": 168893366,
     "id": "efc126ef25c1b660fec29cc66c132a7a5c3e16f7dd19a2de9f5b7ddc6e9c2d60"
   },
+  "watch": {
+    "midnightHeight": 3994076,
+    "addresses": [
+      "addr1w8umlgsw6cfkxpdk2jekzwa7rjdx7tc937mpahhyn00430s074k8y",
+      "addr1w9cky55qfmt98yvf0yxa0rzvynm7ag5c8c2f3xwsaja8y5cwpj7fy",
+      "addr1w9e7ft4rrdd4rkdseguxr9hudfxyytm5ckh2qy0yhz7lfeg9lvhq7",
+      "addr1wxg3mm3436f57r4r9t6cqdvxe0hwjusayz4ed8ulmlenttqj62ul2",
+      "addr1wyczfpxfnf5hvp36mrn655ye4k2cwluvlez6phx8jx46k6s2ttdaq"
+    ],
+    "policies": [
+      "0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa",
+      "2c322542e32817f26a75bc49eaaf3ce831b62dafe4040e2f296e339a",
+      "73e4aea31b5b51d9b0ca386196fc6a4c422f74c5aea011e4b8bdf4e5",
+      "911dee358e934f0ea32af5803586cbeee9721d20ab969f9fdff335ac",
+      "f9bfa20ed6136305b654b3613bbe1c9a6f2f058fb61edee49bdf58be"
+    ]
+  },
   "mithril": {
     "aggregator": "https://aggregator.release-mainnet.api.mithril.network/aggregator",
     "genesisVerificationKey": "5b3139312c36362c3134302c3138352c3133382c31312c3233372c3230372c3235302c3134342c32372c322c3138382c33302c31322c38312c3135352c3230342c31302c3137392c37352c32332c3133382c3139362c3231372c352c31342c32302c35372c37392c33392c3137365d"
   },
   "nonces": {
-    "epoch": 674,
-    "slot": 205879410,
-    "id": "5378e5d7a24f1bb2b4d3e04ea63531b850afb689b6ad4083146c379fa547d24d",
-    "ancestor": "5d36c90a91d8bb6b6e17e251e393b9f35cc9383ef6fb2d568533280cf3c0fa46",
-    "epochNonce": "727986a6408a30e952fdeb485c4d043ac4354efb2f6f8685c040b2c5a417829a",
-    "candidateNonce": "587ca0b8e1935382e481576a6c291b34d7806f458f510e8ad83f4ee812528f38",
-    "evolvingNonce": "587ca0b8e1935382e481576a6c291b34d7806f458f510e8ad83f4ee812528f38",
-    "lastEpochLastAncestor": "0a73414f428e115322bcbe711ada40fdf94f0ae432552e5181685db22eb1ce52"
+    "epoch": 675,
+    "slot": 206440254,
+    "id": "ca384bebecf1d61eea2e7e2476ee3f511d378c6241c1c724cfa4f9bdb8a4edf4",
+    "ancestor": "145414c309edacc7c15f7f4c025df69fd01329e275e048599d968f6375c16660",
+    "epochNonce": "bac2b7739823f1a120c4d8aa9194bc3fd01960fb41dc9fc3dddcb882f55a1e17",
+    "candidateNonce": "d133e2aaffbbf330deb12f2572bea3e8065bc5f4b61492060ab7bb12de4c1139",
+    "evolvingNonce": "d133e2aaffbbf330deb12f2572bea3e8065bc5f4b61492060ab7bb12de4c1139",
+    "lastEpochLastAncestor": "9d4c1b08e72a6e002e27a5d4c8dd7b57271b7d240f7e8fcf1acfa71fb2d1e824"
   },
   "epochs": [
     { "epoch": 588, "maxTxSize": 16384, "nonce": "a96057f13bbd4e26d7155100cc6da87c88c9c98ffcdde520290a1e05275f4710" },
@@ -105,6 +122,7 @@
     { "epoch": 671, "maxTxSize": 16384, "nonce": "2834cc215744c705202c6cd6626d14f9cdb2c9f2c565c2c1d39b3a4be59f50f0" },
     { "epoch": 672, "maxTxSize": 16384, "nonce": "8028ba3cd89ea56da903a74f0bd39f4259a6f744e5cbfa238f09af859b0b1972" },
     { "epoch": 673, "maxTxSize": 16384, "nonce": "178ef662b871d4f219a8337aaf7b7640fdf863ead450a8f808b9d88d38aff04e" },
-    { "epoch": 674, "maxTxSize": 16384, "nonce": "727986a6408a30e952fdeb485c4d043ac4354efb2f6f8685c040b2c5a417829a" }
+    { "epoch": 674, "maxTxSize": 16384, "nonce": "727986a6408a30e952fdeb485c4d043ac4354efb2f6f8685c040b2c5a417829a" },
+    { "epoch": 675, "maxTxSize": 16384, "nonce": "bac2b7739823f1a120c4d8aa9194bc3fd01960fb41dc9fc3dddcb882f55a1e17" }
   ]
 }

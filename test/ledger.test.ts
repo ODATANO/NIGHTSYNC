@@ -93,6 +93,12 @@ describe('proposals to change maxTxSize', () => {
     expect(proposesMaxTxSize(block({ type: 'information' }, { type: 'protocolParametersUpdate', parameters: { maxTransactionSize: { bytes: 20000 } }, guardrails: null }))).toBe(true);
   });
 
+  it('finds one in a nested transaction', () => {
+    const update = block({ type: 'protocolParametersUpdate', parameters: { maxTransactionSize: { bytes: 20000 } }, guardrails: null }).transactions![0]!;
+    const outer = { ...update, proposals: undefined, subTransactions: [{ id: update.id, inputs: [], signatories: [], proposals: update.proposals }] };
+    expect(proposesMaxTxSize({ transactions: [outer] } as unknown as BlockPraos)).toBe(true);
+  });
+
   it('ignores other updates and blocks without proposals', () => {
     expect(proposesMaxTxSize(block({ type: 'protocolParametersUpdate', parameters: { maxBlockBodySize: { bytes: 90000 } }, guardrails: null }))).toBe(false);
     expect(proposesMaxTxSize({} as BlockPraos)).toBe(false);

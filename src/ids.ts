@@ -1,6 +1,6 @@
 // Row ids follow chain order, because the Midnight node bounds its cNIGHT queries by id ranges.
-// Each level takes 12 bits: a block holds fewer than 4096 transactions, a transaction fewer
-// than 4096 outputs or inputs, an output fewer than 4096 assets.
+// Each level takes 12 bits: a block holds fewer than 4096 transactions with the nested ones, a transaction
+// fewer than 4096 outputs or inputs, an output fewer than 4096 assets.
 const BITS = 12n;
 const LIMIT = 1 << 12;
 
@@ -10,7 +10,8 @@ function part(n: number, what: string): bigint {
 }
 
 export const blockId = (height: number): bigint => BigInt(height);
-export const txId = (height: number, blockIndex: number): bigint => (BigInt(height) << BITS) | part(blockIndex, 'block index');
+/** `position` counts all transactions of the block, nested ones included. */
+export const txId = (height: number, position: number): bigint => (BigInt(height) << BITS) | part(position, 'transaction position');
 /** Highest transaction id a block can have. */
 export const lastTxId = (height: number): bigint => (BigInt(height) << BITS) | BigInt(LIMIT - 1);
 

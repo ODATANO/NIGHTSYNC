@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Dijkstra blocks: a nested transaction gets its own row in `tx`, after the transaction around it and with its block index, with its outputs, inputs, datums and metadata. It gets none when the scripts of the outer one failed.
+- The nonce state goes on through Dijkstra blocks, so epoch nonces are computed there too.
+- A nested transaction that proposes a new `maxTransactionSize` is found as well.
+- While catching up, a write also starts once the collected blocks reach 16 MB of JSON. A block with a Leios endorser block can have several MB.
+- `scripts/compare-dbsync.sh` sorts transactions with the same block index by hash.
+- Dijkstra needs an Ogmios that reads the blocks of cardano-node 12. Ogmios 7.0.0 stops at them.
+
 ## 0.3.0
 
 - The network files carry the watch list, and `bootstrap` stores it. An empty database no longer needs a synced Midnight archive node: the node can be new, pruned or not running yet.

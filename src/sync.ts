@@ -9,7 +9,7 @@ import {
   readReturnAccounts, withoutProposalDeposits,
 } from './ledger';
 import { log } from './log';
-import { evolveBlocks, nonceBlock, NonceState, NonceStateJson, nonceStateJson, parseNonceState, sameNonces } from './nonce';
+import { evolveBlocks, hasKnownWindow, nonceBlock, NonceState, NonceStateJson, nonceStateJson, parseNonceState, sameNonces } from './nonce';
 import { buildRows, outsideReferences, Watch } from './rows';
 import { EpochParam, StakeEntry, Store } from './store';
 import { bestHeight, historicWatchList, mergeWatchLists, newEntries, NodeUnreachableError, readWatchList, StatePrunedError, WatchList } from './watch';
@@ -18,6 +18,8 @@ import { bestHeight, historicWatchList, mergeWatchLists, newEntries, NodeUnreach
 export const WATCH_KEY = 'watch_list';
 /** Entries the node watches and the stored rows lack; a rebuild adds them to the watch list. */
 const WATCH_ADDED_KEY = 'watch_list_added';
+// Blocks are held in memory until they are written, and a block can be several MB of JSON.
+export const BATCH_SIZE = 16 * 1024 * 1024;
 export const START_KEY = 'start_point';
 const NONCE_KEY = 'nonce_state';
 export const CHECKPOINT_KEY = 'nonce_checkpoint';
@@ -202,6 +204,7 @@ export function carriedMaxTxSize(epoch: number, before: EpochParam | undefined, 
 
 export class Sync {
   private buffer: BlockPraos[] = [];
+  private bufferSize = 0;
   private params = new Map<number, EpochParam>();
   private stake = new Set<number>();
   private ledgerCtx!: InteractionContext;
@@ -272,18 +275,19 @@ export class Sync {
       process.exit(1);
     }, 60_000).unref();
     const intersection = await followChain(this.cfg.ogmiosUrl, points, {
-      rollForward: async (block, t) => { await this.forward(block, t); this.lastHandled = Date.now(); },
+      rollForward: async (block, t, size) => { await this.forward(block, t, size); this.lastHandled = Date.now(); },
       rollBackward: async (point) => { await this.backward(point); this.lastHandled = Date.now(); },
       failed: (e) => { log.error('sync failed', { error: e instanceof Error ? e.message : String(e) }); process.exit(1); },
     });
     log.info('chain sync started', { intersection });
   }
 
-  private async forward(block: Block, tip: Tip | 'origin'): Promise<void> {
+  private async forward(block: Block, tip: Tip | 'origin', size: number): Promise<void> {
     if (block.type !== 'praos') throw new Error(`block ${block.id} is a ${block.type} block; start after the Byron era`);
     this.buffer.push(block);
+    this.bufferSize += size;
     const nearTip = tip !== 'origin' && tip.height - block.height <= 2;
-    if (nearTip || this.buffer.length >= this.cfg.batchBlocks) await this.flush(nearTip);
+    if (nearTip || this.buffer.length >= this.cfg.batchBlocks || this.bufferSize >= BATCH_SIZE) await this.flush(nearTip);
   }
 
   private async backward(point: Point | 'origin'): Promise<void> {
@@ -294,6 +298,7 @@ export class Sync {
       return;
     }
     this.buffer = [];
+    this.bufferSize = 0;
     const height = await this.store.heightOf(point.id);
     if (height === undefined) {
       // The first message after the intersection names the start point, which the database does not hold.
@@ -321,10 +326,11 @@ export class Sync {
   private async flush(nearTip: boolean): Promise<void> {
     const blocks = this.buffer;
     this.buffer = [];
+    this.bufferSize = 0;
     if (!blocks.length) return;
 
     const evolved = evolveBlocks(this.nonce, this.checkpoint, blocks.map(nonceBlock), this.clock, this.window);
-    if (this.nonce && !evolved.state) log.warn('nonce state dropped at a block outside the Conway era; it comes from the node at the tip');
+    if (this.nonce && !evolved.state) log.warn('nonce state dropped at a block of an unknown era; it comes from the node at the tip');
     let sizeProposal = this.sizeProposal;
     for (const b of blocks) if (proposesMaxTxSize(b)) sizeProposal = Math.max(sizeProposal ?? 0, this.clock.epoch(b.slot));
 
@@ -404,7 +410,7 @@ export class Sync {
   /** Work that needs the ledger state at the tip: a check of the nonces, next epoch's stake and a fresh look at the watch list. */
   private async atTip(last: BlockPraos, ledger: LedgerEpoch | undefined): Promise<void> {
     const epoch = this.clock.epoch(last.slot);
-    if (this.nonceCheckedEpoch !== epoch && last.era === 'conway') await this.checkNonces(last, epoch);
+    if (this.nonceCheckedEpoch !== epoch && hasKnownWindow(last.era)) await this.checkNonces(last, epoch);
     if (!this.stake.has(epoch + 1) && this.stakeTriedEpoch !== epoch) {
       this.stakeTriedEpoch = epoch;
       const l = ledger ?? (await readLedgerEpoch(this.ledgerCtx));

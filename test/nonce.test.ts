@@ -69,8 +69,8 @@ describe('nonce evolution on preprod blocks recorded from Ogmios', () => {
     expect(() => evolveBlocks(start(), checkpoint, f.blocks, preprod, window)).toThrow(/differs from the network file/);
   });
 
-  it('drops its state at a block outside the Conway era', () => {
-    const blocks = [...f.blocks.slice(0, 10), { ...f.blocks[10]!, era: 'dijkstra' }, ...f.blocks.slice(11)];
+  it('drops its state at a block of an era without a known window', () => {
+    const blocks = [...f.blocks.slice(0, 10), { ...f.blocks[10]!, era: 'babbage' }, ...f.blocks.slice(11)];
     expect(evolveBlocks(start(), undefined, blocks, preprod, window).state).toBeUndefined();
   });
 
@@ -110,5 +110,22 @@ describe('nonce evolution across a preview epoch change recorded from Ogmios', (
     const at = evolveBlocks(start(), undefined, f.blocks.slice(0, first + 1), preview, window);
     expect(at.opened.map((o) => ({ epoch: o.epoch, nonce: o.nonce.toString('hex') }))).toEqual([{ epoch: 1513, nonce: f.end.nonces.epochNonce }]);
     expect(nonceStateJson(at.state!).lastEpochLastAncestor).toBe(f.end.nonces.lastEpochLastAncestor);
+  });
+});
+
+describe('nonce evolution across a Dijkstra epoch change recorded from Ogmios', () => {
+  const f = fixture('nonce-dijkstra.json');
+  const window = randomnessWindow(f.securityParameter, f.activeSlotsCoefficient);
+  // A test network that is in Dijkstra from its first block: epochs of 21600 slots.
+  const clock: EpochMap = { epoch: (s) => Math.floor(s / 21600), firstSlot: (e) => e * 21600 };
+  const start = parseNonceState({ epoch: 7, slot: f.start.slot, id: f.start.id, ancestor: f.start.ancestor, ...f.start.nonces });
+
+  it('opens epoch 8 and ends with the nonces Ogmios reports', () => {
+    expect(new Set(f.blocks.map((b) => b.era))).toEqual(new Set(['dijkstra']));
+    const r = evolveBlocks(start, undefined, f.blocks, clock, window);
+    expect(r.opened.map((o) => ({ epoch: o.epoch, nonce: o.nonce.toString('hex') }))).toEqual([{ epoch: 8, nonce: f.end.nonces.epochNonce }]);
+    const j = nonceStateJson(r.state!);
+    expect(j.id).toBe(f.end.id);
+    expect({ epochNonce: j.epochNonce, candidateNonce: j.candidateNonce, evolvingNonce: j.evolvingNonce, lastEpochLastAncestor: j.lastEpochLastAncestor }).toEqual(f.end.nonces);
   });
 });

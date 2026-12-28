@@ -122,9 +122,9 @@ export async function nodeNonceState(context: InteractionContext, point: Point, 
   }
 }
 
-/** True when a transaction in the block proposes a new maxTransactionSize. */
+/** True when a transaction in the block, nested ones included, proposes a new maxTransactionSize. */
 export const proposesMaxTxSize = (b: BlockPraos): boolean =>
-  (b.transactions ?? []).some((t) => (t.proposals ?? []).some((p) => p.action.type === 'protocolParametersUpdate' && p.action.parameters.maxTransactionSize !== undefined));
+  (b.transactions ?? []).flatMap((t) => [t, ...(t.subTransactions ?? [])]).some((t) => (t.proposals ?? []).some((p) => p.action.type === 'protocolParametersUpdate' && p.action.parameters.maxTransactionSize !== undefined));
 
 /** The candidate nonce window from the Shelley genesis, and the current lifetime of a governance action in epochs. */
 export async function readNonceSetup(context: InteractionContext): Promise<{ window: number; lifetime: number }> {

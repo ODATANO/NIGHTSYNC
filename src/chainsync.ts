@@ -3,7 +3,8 @@ import WebSocket from 'ws';
 import { parseOgmios } from './ogmios-json';
 
 export interface ChainSyncHandlers {
-  rollForward(block: Block, tip: Tip | 'origin'): Promise<void>;
+  /** `size` is the length of the message that carried the block. */
+  rollForward(block: Block, tip: Tip | 'origin', size: number): Promise<void>;
   rollBackward(point: Point | 'origin'): Promise<void>;
   failed(error: unknown): void;
 }
@@ -26,8 +27,9 @@ export function followChain(url: string, points: Point[], handlers: ChainSyncHan
     ws.on('close', (code) => handlers.failed(new Error(`Ogmios closed the chain sync connection (${code})`)));
     ws.on('message', (raw) => {
       let m: Message;
+      const text = raw.toString();
       try {
-        m = parseOgmios(raw.toString()) as Message;
+        m = parseOgmios(text) as Message;
       } catch (e) {
         handlers.failed(e);
         return;
@@ -45,7 +47,7 @@ export function followChain(url: string, points: Point[], handlers: ChainSyncHan
       }
       const r = m.result!;
       queue = queue
-        .then(() => (r.direction === 'forward' ? handlers.rollForward(r.block!, r.tip!) : handlers.rollBackward(r.point!)))
+        .then(() => (r.direction === 'forward' ? handlers.rollForward(r.block!, r.tip!, text.length) : handlers.rollBackward(r.point!)))
         .then(() => send('nextBlock'), handlers.failed);
     });
   });

@@ -1,9 +1,11 @@
 import { createServer, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Block, Tip } from '@cardano-ogmios/schema';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PoolClient } from 'pg';
+import type { Config } from '../src/config';
 import type { EpochParam, Store } from '../src/store';
-import { carriedMaxTxSize, carryProblem, checkWatchList, newEpochParams, rebuild, settleWatchList, SizeHistory, startPoint, START_KEY, tipHealth, WATCH_KEY } from '../src/sync';
+import { BATCH_SIZE, carriedMaxTxSize, carryProblem, checkWatchList, newEpochParams, rebuild, settleWatchList, SizeHistory, startPoint, START_KEY, Sync, tipHealth, WATCH_KEY } from '../src/sync';
 import type { WatchList } from '../src/watch';
 
 describe('tip health', () => {
@@ -259,5 +261,42 @@ describe('parameters of new epochs', () => {
     expect(carryProblem(331, h)).toMatch('a proposal from epoch 329');
     const node = { epoch: 331, maxTxSize: 20000, nonce: nonce(1) };
     expect(newEpochParams([331], new Map([[331, nonce(1)]]), node, (e) => stored.get(e), h)).toEqual([node]);
+  });
+});
+
+describe('write batches', () => {
+  // The private parts a block passes through; `flush` empties the buffer without a database.
+  function collector(batchBlocks: number) {
+    const sync = new Sync({ batchBlocks } as Config, {} as Store) as unknown as {
+      buffer: Block[]; bufferSize: number;
+      forward(block: Block, tip: Tip, size: number): Promise<void>;
+      flush(nearTip: boolean): Promise<void>;
+    };
+    const written: number[] = [];
+    vi.spyOn(sync, 'flush').mockImplementation(async () => { written.push(sync.buffer.length); sync.buffer = []; sync.bufferSize = 0; });
+    const add = (height: number, size: number) => sync.forward({ type: 'praos', height } as Block, { height: 1000 } as Tip, size);
+    return { written, add };
+  }
+
+  it('writes after the configured number of blocks', async () => {
+    const { written, add } = collector(3);
+    for (let h = 1; h <= 7; h++) await add(h, 1000);
+    expect(written).toEqual([3, 3]);
+  });
+
+  it('writes earlier when the collected blocks are large', async () => {
+    const { written, add } = collector(1000);
+    await add(1, 1000);
+    await add(2, BATCH_SIZE / 2);
+    await add(3, BATCH_SIZE / 2);
+    await add(4, 1000);
+    expect(written).toEqual([3]);
+  });
+
+  it('writes every block near the tip', async () => {
+    const { written, add } = collector(1000);
+    await add(998, 1000);
+    await add(999, 1000);
+    expect(written).toEqual([1, 1]);
   });
 });

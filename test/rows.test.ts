@@ -8,7 +8,8 @@ import { parseJson } from '../src/json';
 import { buildRows, Known, outsideReferences, Watch } from '../src/rows';
 import { scriptHashOf } from '../src/watch';
 
-const block = (h: number) => JSON.parse(readFileSync(join(__dirname, 'fixtures', `preview-block-${h}.json`), 'utf8')) as BlockPraos;
+const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures', name), 'utf8')) as BlockPraos;
+const block = (h: number) => fixture(`preview-block-${h}.json`);
 
 // Preview: system start 2022-10-25, one era with one-second slots and one-day epochs.
 const clock = new SlotClock(Date.UTC(2022, 9, 25), [
@@ -89,6 +90,50 @@ describe('rows of a transaction whose scripts failed', () => {
     const tx = txId(4741489, 0);
     expect(rows.outs.map((o) => [o.index, o.address])).toEqual([[2, ret]]);
     expect(rows.txIns.map((i) => [i.id, i.index])).toEqual([[inId(tx, 0), 0]]);
+  });
+});
+
+describe('rows of a block with a nested transaction', () => {
+  // One transaction with one nested in it, from a Dijkstra test network; both create outputs with tokens of POLICY.
+  const POLICY = '09169bb6f5ff5b246d65d65935b2222cc53b5e677d7ed22771878972';
+  const w: Watch = { addresses: new Set(), policies: new Set([POLICY]) };
+  const read = () => fixture('dijkstra-block-3736.json');
+  const outer = read().transactions![0]!;
+  const nested = outer.subTransactions![0]!;
+  const [first, second] = [txId(3736, 0), txId(3736, 1)];
+
+  it('writes the nested transaction after the one around it, with the same block index', () => {
+    const b = read();
+    b.transactions!.push({ ...outer, id: 'ab'.repeat(32), subTransactions: undefined });
+    const rows = buildRows([b], clock, w, knownFor([b], w));
+    expect(rows.txs.map((t) => [t.id, t.hash.toString('hex'), t.blockIndex])).toEqual([
+      [first, outer.id, 0], [second, nested.id, 0], [txId(3736, 2), 'ab'.repeat(32), 1],
+    ]);
+    expect(rows.blocks[0]!.txCount).toBe(2);
+  });
+
+  it('keeps its watched outputs and its input list', () => {
+    const b = read();
+    expect(outsideReferences([b], w).refs.map((r) => r.transaction.id)).toContain(nested.inputs[0]!.transaction.id);
+    const rows = buildRows([b], clock, w, knownFor([b], w));
+    expect(rows.outs.filter((o) => o.txId === second).map((o) => [o.id, o.index, o.address])).toEqual([[outId(second, 0), 0, nested.outputs![0]!.address]]);
+    expect(rows.txIns.filter((i) => i.spender === second).map((i) => [i.id, i.index])).toEqual([[inId(second, 0), 0]]);
+    expect(rows.utxoAdded.map((u) => [u.hash.toString('hex'), u.txId])).toContainEqual([nested.id, second]);
+  });
+
+  it('records a watched output that it spends', () => {
+    const spent = nested.inputs[0]!;
+    const known = knownFor([read()], w);
+    known.watchedOuts.add(`${spent.transaction.id}#${spent.index}`);
+    expect(buildRows([read()], clock, w, known).utxoSpent).toEqual([{ hash: Buffer.from(spent.transaction.id, 'hex'), index: spent.index }]);
+  });
+
+  it('leaves it out when the scripts of the transaction around it failed', () => {
+    const b = read();
+    b.transactions![0]!.spends = 'collaterals';
+    const rows = buildRows([b], clock, w, knownFor([b], w));
+    expect(rows.txs.map((t) => t.hash.toString('hex'))).toEqual([outer.id]);
+    expect(rows.txIns.every((i) => i.spender === first)).toBe(true);
   });
 });
 

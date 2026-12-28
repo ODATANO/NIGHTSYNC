@@ -47,7 +47,7 @@ export const combine = (a: Nonce, b: Nonce): Nonce => (a === null ? b : b === nu
 /** A block's contribution: its VRF output hashed with the prefix "N", and that hash hashed again. */
 export const blockNonce = (vrfOutput: string): Buffer => hash(hash(Buffer.concat([Buffer.from('N'), Buffer.from(vrfOutput, 'hex')])));
 
-/** Slots before the next epoch from which the candidate nonce stays fixed: 4k/f, rounded up, as in Conway. */
+/** Slots before the next epoch from which the candidate nonce stays fixed: 4k/f, rounded up, since Conway. */
 export function randomnessWindow(securityParameter: number | bigint, activeSlotsCoefficient: string): number {
   const m = /^(\d+)\/(\d+)$/.exec(activeSlotsCoefficient);
   if (!m || BigInt(m[1]!) === 0n) throw new Error(`active slots coefficient ${activeSlotsCoefficient} is not a ratio`);
@@ -83,9 +83,13 @@ export const sameNonces = (a: NonceState, b: NonceState): boolean =>
   a.id === b.id && same(a.epochNonce, b.epochNonce) && same(a.candidate, b.candidate)
   && same(a.evolving, b.evolving) && same(a.lastEpochLastAncestor, b.lastEpochLastAncestor);
 
+/** The eras in which the candidate nonce stays fixed for 4k/f slots. */
+const WINDOW_ERAS = new Set(['conway', 'dijkstra']);
+export const hasKnownWindow = (era: string): boolean => WINDOW_ERAS.has(era);
+
 // Runs the blocks through the state. `checkpoint` is the nonce state from the network file.
 // Without a state, evolution starts after its block. With one, both must agree there.
-// A block of another era than Conway drops the state, because the window is known only for Conway.
+// A block of an era without a known window drops the state.
 export function evolveBlocks(state: NonceState | undefined, checkpoint: NonceState | undefined, blocks: NonceBlock[], clock: EpochMap, window: number):
   { state: NonceState | undefined; opened: { epoch: number; nonce: Buffer }[] } {
   const opened: { epoch: number; nonce: Buffer }[] = [];
@@ -94,7 +98,7 @@ export function evolveBlocks(state: NonceState | undefined, checkpoint: NonceSta
       if (b.id === checkpoint?.id) state = checkpoint;
       continue;
     }
-    if (b.era !== 'conway') {
+    if (!hasKnownWindow(b.era)) {
       state = undefined;
       continue;
     }

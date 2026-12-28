@@ -52,7 +52,8 @@ NIGHTSYNC starts at the first watched output, db-sync holds the whole chain:
 
 The tables and columns of db-sync 13.7 that midnight-node 2.1.101 queries (`sql/schema.sql`):
 
-- every block and every transaction from the start point on
+- every block and every transaction from the start point on; a transaction nested in another one, as Dijkstra
+  allows, has its own row with the block index of the transaction around it
 - outputs at a watched address or carrying a token of a watched policy, with all their assets and datums
 - inputs that spend those outputs, and the full input list of each transaction that creates one
 - metadata of transactions that create or spend those outputs
@@ -119,7 +120,7 @@ later ones itself.
 ## Epoch nonces
 
 The node reads each epoch's nonce from `epoch_param`. Ogmios only gives the current one, so NIGHTSYNC computes
-the others from the blocks, as the Cardano node does in the Conway era: each block mixes its VRF output into
+the others from the blocks, as the Cardano node does in Conway and Dijkstra: each block mixes its VRF output into
 the nonce state, and each new epoch takes its nonce from that state. The state is stored with the blocks, so
 sync goes on after a stop of any length.
 
@@ -127,7 +128,7 @@ sync goes on after a stop of any length.
   difference.
 - A computed epoch takes `maxTxSize` from the epoch before. Sync stops when a governance proposal could change
   it; load such epochs with `import-epochs` or the `bootstrap` of a newer release.
-- A block of another era than Conway drops the state; the node's state at the tip replaces it.
+- A block of another era drops the state; the node's state at the tip replaces it.
 
 `nightsync network-file <network>` prints the network file with the newer nonces of the database and the
 node's nonce state 50 blocks below its newest block, read through `NIGHTSYNC_OGMIOS_URL`. The node keeps that
@@ -146,11 +147,11 @@ stake, adds the new entries to the watch list, and syncs again from the saved st
 
 | Variable | Meaning |
 |---|---|
-| `NIGHTSYNC_OGMIOS_URL` | `ws://host:port` of Ogmios 7, run with `--include-metadata-cbor` |
+| `NIGHTSYNC_OGMIOS_URL` | `ws://host:port` of Ogmios, run with `--include-metadata-cbor`: 7.0 up to Conway, for Dijkstra one that reads the blocks of cardano-node 12 |
 | `NIGHTSYNC_DATABASE_URL` | Postgres connection string of the writer role |
 | `NIGHTSYNC_MIDNIGHT_RPC` | `http://host:port` of a Midnight node RPC; without a network file, an archive node for an empty database |
 | `NIGHTSYNC_START_SLOT`, `NIGHTSYNC_START_HASH` | start point, only read while the database is empty |
-| `NIGHTSYNC_BATCH_BLOCKS` | blocks per write while catching up, default 1000 |
+| `NIGHTSYNC_BATCH_BLOCKS` | blocks per write while catching up, default 1000; a write also starts once the collected blocks reach 16 MB of JSON |
 | `NIGHTSYNC_WATCH_STEP` | Midnight blocks between two readings of the watch list, default 2000 |
 | `NIGHTSYNC_MITHRIL_AGGREGATOR` | optional; another Mithril aggregator for `bootstrap` than the network file's |
 | `NIGHTSYNC_MAX_LAG_MINUTES` | `health` fails when the newest block is older, default 30 |

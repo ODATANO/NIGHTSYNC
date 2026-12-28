@@ -54,7 +54,7 @@ order by 2;
 -- blocks and transactions, one checksum per 10,000 blocks
 select 'blocks', block_no / 10000, count(*), md5(string_agg(block_no||':'||encode(hash,'hex')||':'||epoch_no||':'||slot_no||':'||extract(epoch from time)::bigint||':'||tx_count, ',' order by block_no))
 from block where block_no between $LO and $HI group by 2 order by 2;
-select 'txs', b.block_no / 10000, count(*), md5(string_agg(b.block_no||':'||t.block_index||':'||encode(t.hash,'hex'), ',' order by b.block_no, t.block_index))
+select 'txs', b.block_no / 10000, count(*), md5(string_agg(b.block_no||':'||t.block_index||':'||encode(t.hash,'hex'), ',' order by b.block_no, t.block_index, t.hash))
 from tx t join block b on b.id = t.block_id where b.block_no between $LO and $HI group by 2 order by 2;
 -- epoch parameters
 select 'epoch_param', p.epoch_no, p.max_tx_size, encode(p.nonce,'hex') from epoch_param p

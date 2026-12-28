@@ -1,4 +1,4 @@
-import type { BlockPraos, Transaction, TransactionOutput, TransactionOutputReference } from '@cardano-ogmios/schema';
+import type { BlockPraos, SubTransaction, Transaction, TransactionOutput, TransactionOutputReference } from '@cardano-ogmios/schema';
 import { blake2b_256 } from '@harmoniclabs/crypto';
 import { metadatumJson, plutusDataJson } from './cbor-json';
 import { dbsyncTime, SlotClock } from './clock';
@@ -47,15 +47,27 @@ const fromKey = (key: string) => {
   return { hash: buf(hash!), index: Number(index) };
 };
 
+type AnyTransaction = Transaction | SubTransaction;
+
+/** A nested transaction has no collateral of its own, so only a top-level one can fail. */
+const failed = (tx: AnyTransaction): tx is Transaction & { spends: 'collaterals' } => 'spends' in tx && tx.spends === 'collaterals';
+
+// The transactions of a block in row order. Nested ones follow the transaction around them and share its
+// block index. When its scripts failed, the ledger applied none of them.
+export function appliedTransactions(b: BlockPraos): { tx: AnyTransaction; blockIndex: number }[] {
+  return (b.transactions ?? []).flatMap((tx, blockIndex) =>
+    [tx, ...(failed(tx) ? [] : (tx.subTransactions ?? []))].map((t) => ({ tx: t, blockIndex })));
+}
+
 /** Inputs as db-sync records them: collateral inputs for a transaction whose scripts failed. */
-export function spentInputs(tx: Transaction): TransactionOutputReference[] {
-  return tx.spends === 'collaterals' ? (tx.collaterals ?? []) : tx.inputs;
+export function spentInputs(tx: AnyTransaction): TransactionOutputReference[] {
+  return failed(tx) ? (tx.collaterals ?? []) : tx.inputs;
 }
 
 /** Outputs with their index; a failed transaction only creates its collateral return, after the regular outputs. */
-export function createdOutputs(tx: Transaction): [number, TransactionOutput][] {
+export function createdOutputs(tx: AnyTransaction): [number, TransactionOutput][] {
   const outs = tx.outputs ?? [];
-  if (tx.spends === 'collaterals') return tx.collateralReturn ? [[outs.length, tx.collateralReturn]] : [];
+  if (failed(tx)) return tx.collateralReturn ? [[outs.length, tx.collateralReturn]] : [];
   return outs.map((o, i) => [i, o]);
 }
 
@@ -65,7 +77,7 @@ export function isWatched(o: TransactionOutput, w: Watch): boolean {
 }
 
 /** Transactions that create a watched output keep their whole input list, as registration lookups read it. */
-function createsWatched(tx: Transaction, w: Watch): boolean {
+function createsWatched(tx: AnyTransaction, w: Watch): boolean {
   return createdOutputs(tx).some(([, o]) => isWatched(o, w));
 }
 
@@ -76,7 +88,7 @@ export function outsideReferences(blocks: BlockPraos[], w: Watch): { refs: Trans
   const fullListProducers = new Set<string>();
   const witnessDatums = new Set<string>();
   for (const b of blocks) {
-    for (const tx of b.transactions ?? []) {
+    for (const { tx } of appliedTransactions(b)) {
       const full = createsWatched(tx, w);
       for (const r of spentInputs(tx)) {
         if (inBatch.has(r.transaction.id)) continue;
@@ -129,13 +141,12 @@ export function buildRows(blocks: BlockPraos[], clock: SlotClock, w: Watch, know
   };
 
   for (const b of blocks) {
-    const txs = b.transactions ?? [];
     rows.blocks.push({
       id: blockId(b.height), hash: buf(b.id), epoch: clock.epoch(b.slot), slot: b.slot, height: b.height,
-      time: dbsyncTime(clock.timeMs(b.slot)), txCount: txs.length,
+      time: dbsyncTime(clock.timeMs(b.slot)), txCount: (b.transactions ?? []).length,
     });
-    txs.forEach((tx, blockIndex) => {
-      const id = txId(b.height, blockIndex);
+    appliedTransactions(b).forEach(({ tx, blockIndex }, position) => {
+      const id = txId(b.height, position);
       rows.txs.push({ id, hash: buf(tx.id), blockId: blockId(b.height), blockIndex });
       const full = createsWatched(tx, w);
       let relevant = full;
